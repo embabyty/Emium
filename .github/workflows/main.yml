@@ -1,0 +1,28 @@
+name: Build Binkx
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: android-actions/setup-android@v3
+      - name: Build
+        run: chmod +x gradlew && ./gradlew assembleRelease --no-daemon
+      - name: Name it
+        id: v
+        run: |
+          echo "name=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)" >> $GITHUB_OUTPUT
+          cp app/build/outputs/apk/release/app-release.apk Binkx.apk
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.v.outputs.name }}-build${{ github.run_number }}
+          name: Binkx ${{ steps.v.outputs.name }}
+          body: Tap **Binkx.apk** below to download and install.
+          files: Binkx.apk
+          make_latest: true
