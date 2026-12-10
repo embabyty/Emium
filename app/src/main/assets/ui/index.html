@@ -51,6 +51,7 @@
 
     <!-- phone -->
     <div class="p-wrap">
+      <button class="icon-btn p-back" data-act="back" aria-label="Back"><svg><use href="#i-back"/></svg></button>
       <div id="pill" class="pill" role="button" aria-label="Address bar — swipe to switch tabs">
         <div class="pill-peek left" id="peekL"></div>
         <div class="pill-face" id="pillFace">
@@ -62,8 +63,6 @@
         <div class="pill-progress"><i></i></div>
       </div>
       <div class="p-tools">
-        <button class="icon-btn" data-act="back" aria-label="Back"><svg><use href="#i-back"/></svg></button>
-        <button class="icon-btn" data-act="fwd" aria-label="Forward"><svg><use href="#i-forward"/></svg></button>
         <button class="icon-btn claude-mini" data-act="claude" aria-label="Open Claude"><svg><use href="#i-spark"/></svg></button>
         <button class="tabs-btn" data-act="tabs" aria-label="Tabs"><span class="tab-count">1</span></button>
         <button class="icon-btn" data-act="menu" aria-label="Menu"><svg><use href="#i-more"/></svg></button>
@@ -91,12 +90,15 @@
 
   <!-- search -->
   <section id="search" class="overlay" hidden>
-    <div class="search-top">
-      <button id="searchBack" class="icon-btn" aria-label="Close search"><svg><use href="#i-back"/></svg></button>
-      <input id="searchInput" type="url" inputmode="url" enterkeyhint="go" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Search or type a web address" />
-      <button id="searchClear" class="icon-btn" aria-label="Clear" hidden><svg><use href="#i-close"/></svg></button>
-    </div>
     <div id="suggestions" class="suggestions"></div>
+    <div class="search-top">
+      <button id="searchBack" class="icon-btn" aria-label="Close search"><svg><use href="#i-close"/></svg></button>
+      <div class="search-field">
+        <span class="omni-icon"><svg><use href="#i-search"/></svg></span>
+        <input id="searchInput" type="url" inputmode="url" enterkeyhint="go" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Search or type a web address" />
+        <button id="searchClear" class="icon-btn" aria-label="Clear" hidden><svg><use href="#i-close"/></svg></button>
+      </div>
+    </div>
   </section>
 
   <!-- tab switcher -->

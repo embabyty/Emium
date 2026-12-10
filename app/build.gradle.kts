@@ -11,8 +11,8 @@ android {
         applicationId = "com.oscar.binkx"
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
-        versionName = "1.2.1"
+        versionCode = 5
+        versionName = "1.3.0"
     }
 
     // One fixed key for every build (laptop or GitHub), so new versions always install as updates.

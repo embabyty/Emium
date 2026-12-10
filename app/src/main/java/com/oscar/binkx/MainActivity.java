@@ -31,6 +31,7 @@ import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ContextThemeWrapper;
 import android.view.WindowManager;
 import android.webkit.CookieManager;
 import android.webkit.DownloadListener;
@@ -65,6 +66,7 @@ import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import androidx.webkit.Profile;
+import androidx.webkit.WebSettingsCompat;
 import androidx.webkit.ProfileStore;
 import androidx.webkit.WebViewAssetLoader;
 import androidx.webkit.WebViewCompat;
@@ -82,6 +84,7 @@ import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.net.URLEncoder;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Set;
@@ -124,6 +127,8 @@ public class MainActivity extends Activity {
 
     private volatile boolean adblock = false;
     private boolean desktopMode = false;
+    private boolean pageDark = false;   // pages follow Binkx dark mode
+    private int textZoom = 100;         // page text size (%), ignores the system font scale
     private String mobileUA, desktopUA;
 
     private boolean uiReady = false;
@@ -537,6 +542,13 @@ public class MainActivity extends Activity {
                 try {
                     JSONObject o = new JSONObject(json);
                     adblock = o.optBoolean("adblock", false);
+                    int tz = Math.max(50, Math.min(200, o.optInt("textZoom", 100)));
+                    if (tz != textZoom) {
+                        textZoom = tz;
+                        for (WebView w : tabs.values()) w.getSettings().setTextZoom(tz);
+                    }
+                    boolean dark = o.optBoolean("pageDark", false);
+                    if (dark != pageDark) { pageDark = dark; rethemePages(); }
                     boolean desk = o.optBoolean("desktop", false);
                     if (desk != desktopMode) {
                         desktopMode = desk;
@@ -621,7 +633,10 @@ public class MainActivity extends Activity {
     private WebView createPage(int id, boolean ghost) {
         WebView existing = tabs.get(id);
         if (existing != null) return existing;
-        WebView w = new WebView(this);
+        // the page's theme decides prefers-color-scheme + algorithmic darkening
+        WebView w = new WebView(new ContextThemeWrapper(this, pageDark
+                ? android.R.style.Theme_Material_NoActionBar
+                : android.R.style.Theme_Material_Light_NoActionBar));
         if (ghost) {
             ghostTabs.add(id);
             // ghost tabs live in their own profile: separate cookies, storage and cache from normal tabs
@@ -643,6 +658,10 @@ public class MainActivity extends Activity {
         s.setSupportZoom(true);
         s.setBuiltInZoomControls(true);
         s.setDisplayZoomControls(false);
+        s.setTextZoom(textZoom);
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
+            try { WebSettingsCompat.setAlgorithmicDarkeningAllowed(s, true); } catch (Exception ignored) { }
+        }
         s.setMediaPlaybackRequiresUserGesture(false);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
         s.setSupportMultipleWindows(true);
@@ -677,6 +696,25 @@ public class MainActivity extends Activity {
         pageHost.addView(w, new FrameLayout.LayoutParams(MATCH, MATCH));
         tabs.put(id, w);
         return w;
+    }
+
+    /** theme is fixed when a WebView is made, so swap each tab for a fresh one (history kept) */
+    private void rethemePages() {
+        for (Integer id : new ArrayList<>(tabs.keySet())) {
+            WebView old = tabs.remove(id);
+            boolean ghost = ghostTabs.contains(id);
+            Bundle state = new Bundle();
+            String url = old.getUrl();
+            try { old.saveState(state); } catch (Exception ignored) { }
+            pageHost.removeView(old);
+            old.destroy();
+            WebView n = createPage(id, ghost);
+            boolean restored = false;
+            try { restored = n.restoreState(state) != null; } catch (Exception ignored) { }
+            if (!restored && url != null) n.loadUrl(url);
+            if (id == shownTab) { n.onResume(); n.setVisibility(View.VISIBLE); }
+            else n.onPause();
+        }
     }
 
     private void showPage(int id) {

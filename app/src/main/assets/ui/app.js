@@ -167,11 +167,14 @@ const DEFAULT_SHORTCUTS = [
 ];
 const settings = Object.assign({
   name: '', theme: 'rainbow', mode: 'system', motion: 'bouncy', engine: 'google', suggestions: true,
-  showClaude: true, ntpGreeting: true, ntpShortcuts: true, startup: 'continue', desktop: false, adblock: false
+  showClaude: true, ntpGreeting: true, ntpShortcuts: true, startup: 'continue', desktop: false, adblock: false, textSize: '100', darkPages: true
 }, store.get('settings', {}));
 function saveSettings() {
   store.set('settings', settings);
-  N.setPrefs(JSON.stringify({ adblock: settings.adblock, desktop: settings.desktop }));
+  pushPrefs();
+}
+function pushPrefs() {
+  N.setPrefs(JSON.stringify({ adblock: settings.adblock, desktop: settings.desktop, textZoom: +settings.textSize || 100, pageDark: !!(isDark && settings.darkPages) }));
 }
 let shortcuts = store.get('shortcuts', DEFAULT_SHORTCUTS);
 let bookmarks = store.get('bookmarks', []);
@@ -358,7 +361,10 @@ function backAvailable() {
 /* =========================================================
    LAYOUT SYNC — tells Android how much screen the UI needs
    ========================================================= */
-const BAR_FULL = 110, BAR_MINI = 34, BAR_TABLET = 100;
+const BAR_FULL = 64, BAR_MINI = 30, BAR_TABLET = 100;
+// the page floats as a rounded card: radius, side margin, top gap
+const pageCard = () => isTablet() ? { r: 22, side: 10, gap: 6 } : { r: 20, side: 4, gap: 4 };
+function applyPageStyle() { const c = pageCard(); if (N.setPageStyle) N.setPageStyle(c.r, c.side, c.gap); }
 let barCollapsed = false;
 let lastUi = '';
 let lastShown = null;
@@ -394,7 +400,7 @@ function collapseBar() { if (!barCollapsed && !isTablet()) { barCollapsed = true
 function expandBar() { if (barCollapsed) { barCollapsed = false; syncUi(); } }
 window.addEventListener('resize', () => {
   const was = document.documentElement.classList.contains('tablet');
-  if (was !== isTablet()) { lastUi = ''; render(); if (N.setPageStyle) N.setPageStyle(isTablet() ? 22 : 26, isTablet() ? 10 : 8, 6); } // folded / unfolded / rotated
+  if (was !== isTablet()) { lastUi = ''; render(); applyPageStyle(); } // folded / unfolded / rotated
 });
 const haptic = (k) => { try { N.haptic && N.haptic(k); } catch {} };
 
@@ -660,22 +666,47 @@ function closeAllOverlays() {
 
 /* ---------------- search ---------------- */
 let suggToken = 0;
+let searchFrom = null; // where the search field grows out of (pill or new-tab search box)
 async function openSearch() {
   const tab = activeTab();
+  const src = [$('#ntpSearch'), $('#pill'), $('.t-omni')].find((el) => el && el.offsetParent && el.getBoundingClientRect().height);
+  searchFrom = src ? src.getBoundingClientRect() : null;
   await showOverlay('search');
+  const sr = $('#search');
+  sr.hidden = false;
   const inp = $('#searchInput');
   inp.value = tab && tab.url && tab.url !== 'about:blank' ? tab.url : '';
   inp.placeholder = tab && tab.ghost ? 'Search privately' : 'Search or type a web address';
   $('#searchClear').hidden = !inp.value;
-  springIn($('#search'), { transform: 'translateY(30px)', opacity: 0 }, 400);
+  lastSuggKeys = new Set();
+  buildSuggestions('');
   inp.focus();
   inp.select();
   if (N.showKeyboard) N.showKeyboard();
-  buildSuggestions('');
+  if (!MOTION) return;
+  sr.animate([{ opacity: 0 }, { opacity: 1 }], { duration: dur(200), easing: 'ease-out' });
+  const field = $('.search-field');
+  const to = field.getBoundingClientRect();
+  if (searchFrom && to.width) { // the pill stretches into the search field, with a little overshoot
+    const f = searchFrom;
+    field.animate([
+      { transform: `translate(${f.left + f.width / 2 - (to.left + to.width / 2)}px, ${f.top + f.height / 2 - (to.top + to.height / 2)}px) scale(${f.width / to.width}, ${f.height / to.height})` },
+      { transform: 'none' }
+    ], { duration: dur(520), easing: EASE });
+  }
+  $('#searchBack').animate([{ transform: 'scale(.4) rotate(-90deg)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: dur(480), delay: dur(60), easing: EASE, fill: 'backwards' });
 }
 async function closeSearch() {
   $('#searchInput').blur();
-  await springOut($('#search'), { transform: 'translateY(-4px)' }, { transform: 'translateY(30px)', opacity: 0 }, 260);
+  const sr = $('#search');
+  if (!MOTION) { sr.hidden = true; hideOverlay('search'); return; }
+  [...$('#suggestions').children].forEach((c, i) => c.animate([
+    { transform: 'none', opacity: 1 }, { transform: 'translateY(-6px)', opacity: 1, offset: 0.3 }, { transform: 'translateY(40px) scale(.94)', opacity: 0 }
+  ], { duration: dur(260), delay: dur(i * 14), easing: 'cubic-bezier(.4,0,.9,.6)', fill: 'forwards' }));
+  $('.search-field').animate([{ transform: 'none' }, { transform: 'translateY(-8px) scale(1.02)', offset: 0.3 }, { transform: 'translateY(50px) scale(.9)' }],
+    { duration: dur(300), easing: 'cubic-bezier(.4,0,.9,.6)', fill: 'forwards' });
+  await springOut(sr, { opacity: 1 }, { opacity: 0 }, 320);
+  sr.getAnimations({ subtree: true }).forEach((a) => a.cancel());
   hideOverlay('search');
 }
 $('#ntpSearch').onclick = openSearch;
@@ -712,24 +743,36 @@ function onSuggest(d) {
   const extra = (d.list || []).filter((s) => s.toLowerCase() !== q).slice(0, 6).map((s) => ({ kind: 'search', main: s, go: s }));
   paintSuggestions([...localSugg, ...extra]);
 }
+let lastSuggKeys = new Set();
 function paintSuggestions(items) {
   const box = $('#suggestions');
   box.innerHTML = '';
+  const keys = new Set();
+  let fresh = 0;
   items.forEach((s, i) => {
+    const key = s.kind + '|' + s.go;
+    keys.add(key);
     const b = document.createElement('div');
-    b.className = 'sugg';
+    b.className = 'sugg' + (i === 0 && (s.kind === 'search' || s.kind === 'url') && $('#searchInput').value.trim() ? ' top' : '');
     b.setAttribute('role', 'button');
     const icon = s.kind === 'search' ? '<svg><use href="#i-search"/></svg>'
       : s.kind === 'bookmark' ? '<svg style="color:#f4b400"><use href="#i-star"/></svg>'
       : s.kind === 'history' ? '<svg><use href="#i-history"/></svg>' : `<img src="${esc(faviconFor(s.go))}" alt="">`;
-    b.innerHTML = `${icon}<div class="s-text"><div class="s-main">${esc(s.main)}</div>${s.sub ? `<div class="s-sub">${esc(s.sub)}</div>` : ''}</div>
+    b.innerHTML = `<span class="s-ic">${icon}</span><div class="s-text"><div class="s-main">${esc(s.main)}</div>${s.sub ? `<div class="s-sub">${esc(s.sub)}</div>` : ''}</div>
       ${s.kind === 'search' ? '<button class="s-fill" aria-label="Use this"><svg><use href="#i-back"/></svg></button>' : ''}`;
     b.addEventListener('click', (e) => {
       if (e.target.closest('.s-fill')) { const inp = $('#searchInput'); inp.value = s.main + ' '; inp.focus(); buildSuggestions(inp.value); return; }
+      haptic('tap');
       navigate(s.go);
     });
     box.appendChild(b);
+    // only new suggestions pop in (springy, staggered up from the field) — the rest stay put while you type
+    if (MOTION && !lastSuggKeys.has(key)) {
+      b.animate([{ transform: 'translateY(22px) scale(.92)', opacity: 0 }, { transform: 'none', opacity: 1 }],
+        { duration: dur(460), delay: dur(Math.min(fresh++, 8) * 32), easing: EASE, fill: 'backwards' });
+    }
   });
+  lastSuggKeys = keys;
 }
 
 /* =========================================================
@@ -746,11 +789,13 @@ function waitForThumb(tab, ms = 260) {
   });
 }
 function pageRect() {
-  const st = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--st')) || 0;
-  const sb = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sb')) || 0;
-  const top = isTablet() ? st + BAR_TABLET : st;
+  const cs = getComputedStyle(document.documentElement);
+  const st = parseFloat(cs.getPropertyValue('--st')) || 0;
+  const sb = parseFloat(cs.getPropertyValue('--sb')) || 0;
+  const c = pageCard();
+  const top = (isTablet() ? st + BAR_TABLET : st) + c.gap;
   const bottom = window.innerHeight - (isTablet() ? sb : sb + BAR_MINI);
-  return { left: 0, top, width: window.innerWidth, height: Math.max(100, bottom - top) };
+  return { left: c.side, top, width: window.innerWidth - c.side * 2, height: Math.max(100, bottom - top) };
 }
 function setZoomer(tab) {
   const z = $('#zoomer');
@@ -788,8 +833,9 @@ async function openSwitcher() {
   const to = card.getBoundingClientRect();
   setZoomer(tab);
   sw.animate([{ opacity: 0 }, { opacity: 1 }], { duration: dur(220), easing: 'ease-out' });
-  [...$('#swGrid').children].forEach((c, i) => { if (c !== card) c.animate([{ transform: 'scale(.9)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: dur(420), delay: 60 + i * 25, easing: EASE, fill: 'backwards' }); });
-  const a = zoomBetween(pageRect(), { left: to.left, top: to.top, width: to.width, height: to.height }, 0, 24, 460);
+  cascadeCards(card, to, true);
+  $('.sw-head').animate([{ transform: 'translateY(-16px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: dur(460), delay: dur(80), easing: EASE, fill: 'backwards' });
+  const a = zoomBetween(pageRect(), { left: to.left, top: to.top, width: to.width, height: to.height }, pageCard().r, 30, 480);
   a.onfinish = () => { card.style.visibility = ''; $('#zoomer').hidden = true; a.cancel(); };
 }
 async function closeSwitcher(target = activeTab()) {
@@ -806,13 +852,30 @@ async function closeSwitcher(target = activeTab()) {
   setZoomer(target);
   const to = pageRect();
   const pageShows = !!(target.url && !target.error);
-  const a = zoomBetween({ left: from.left, top: from.top, width: from.width, height: from.height }, pageShows ? to : { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight }, 24, 0, 420);
-  sw.animate([{ opacity: 1 }, { opacity: 0 }], { duration: dur(260), delay: 60, fill: 'forwards' }).onfinish = function () { sw.hidden = true; this.cancel(); };
+  const a = zoomBetween({ left: from.left, top: from.top, width: from.width, height: from.height }, pageShows ? to : { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight }, 30, pageShows ? pageCard().r : 0, 440);
+  cascadeCards(card, from, false);
+  $('.sw-head').animate([{ transform: 'none', opacity: 1 }, { transform: 'translateY(-12px)', opacity: 0 }], { duration: dur(200), easing: 'cubic-bezier(.4,0,1,1)', fill: 'forwards' });
+  sw.animate([{ opacity: 1 }, { opacity: 0 }], { duration: dur(240), delay: dur(120), fill: 'forwards' }).onfinish = function () {
+    sw.hidden = true; this.cancel(); sw.getAnimations({ subtree: true }).forEach((x) => x.cancel());
+  };
   await new Promise((r) => { a.onfinish = r; });
   hideOverlay('switcher'); // the real page appears exactly where the zoom ended
   await wait(70);
   $('#zoomer').hidden = true;
   a.cancel();
+}
+// the other cards ripple out from (or gather into) the chosen card — nearest first
+function cascadeCards(card, rect, opening) {
+  const cx = rect.left + rect.width / 2, cy = rect.top + rect.height / 2;
+  [...$('#swGrid').children].forEach((c) => {
+    if (c === card) return;
+    const r = c.getBoundingClientRect();
+    const dx = cx - (r.left + r.width / 2), dy = cy - (r.top + r.height / 2);
+    const dist = Math.hypot(dx, dy);
+    const pull = `translate(${dx * 0.28}px, ${dy * 0.28}px) scale(.82)`;
+    if (opening) c.animate([{ transform: pull, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: dur(520), delay: dur(70 + Math.min(dist * 0.22, 220)), easing: EASE, fill: 'backwards' });
+    else c.animate([{ transform: 'none', opacity: 1 }, { transform: pull, opacity: 0 }], { duration: dur(240), delay: dur(Math.max(0, 90 - dist * 0.12)), easing: 'cubic-bezier(.4,0,1,1)', fill: 'forwards' });
+  });
 }
 function updateCardThumb(tab) {
   const card = [...$('#swGrid').children].find((c) => c.dataset.id === String(tab.id));
@@ -866,8 +929,8 @@ function flingCard(card, t, dir) {
   haptic('tick');
   const rest = [...$('#swGrid').children].filter((c) => c !== card);
   const before = new Map(rest.map((c) => [c, c.getBoundingClientRect()]));
-  card.animate([{ transform: card.style.transform || 'none', opacity: 1 }, { transform: `translateX(${dir * 120}%) rotate(${dir * 8}deg)`, opacity: 0 }],
-    { duration: dur(220), easing: 'cubic-bezier(.3,0,.8,.4)', fill: 'forwards' }).onfinish = () => {
+  card.animate([{ transform: card.style.transform || 'none', opacity: 1 }, { transform: `translateX(${dir * 125}%) rotate(${dir * 14}deg) scale(.9)`, opacity: 0 }],
+    { duration: dur(260), easing: 'cubic-bezier(.3,0,.8,.4)', fill: 'forwards' }).onfinish = () => {
     const wasActive = t.id === activeId;
     closeTab(t.id);
     renderSwitcher();
@@ -877,7 +940,7 @@ function flingCard(card, t, dir) {
       if (!old) return;
       const now = c.getBoundingClientRect();
       const dx = old[1].left - now.left, dy = old[1].top - now.top;
-      if (dx || dy) c.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], { duration: dur(460), easing: EASE });
+      if (dx || dy) c.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], { duration: dur(520), delay: dur(Math.abs(dy) > 0 ? 30 : 0), easing: EASE, fill: 'backwards' });
     });
     if (wasActive && !(switcherGhost ? ghostTabs() : normalTabs()).length && switcherGhost) setSwitcherMode(true);
   };
@@ -1258,6 +1321,8 @@ function renderSettings(body) {
   switchRow(se, 'suggestions', 'Search suggestions');
 
   const br = section('Browsing');
+  segRow(br, 'Text size', 'textSize', [['85', 'S'], ['100', 'M'], ['115', 'L'], ['130', 'XL']]);
+  switchRow(br, 'darkPages', 'Dark websites', 'Websites go dark when Binkx is in dark mode', applyMode);
   switchRow(br, 'desktop', 'Desktop sites', 'Ask websites for their computer version');
   switchRow(br, 'adblock', 'Block ads & trackers', 'Basic blocker — catches common ad networks');
 
@@ -1545,6 +1610,7 @@ function applyMode() {
   shortcutsKey = '';
   applyTheme();
   render();
+  pushPrefs();
 }
 
 (function start() {
@@ -1567,7 +1633,7 @@ function applyMode() {
   }
   applyTheme();
   render();
-  if (N.setPageStyle) N.setPageStyle(isTablet() ? 22 : 26, isTablet() ? 10 : 8, 6); // page floats as a rounded card
+  applyPageStyle(); // page floats as a rounded card
   N.ready();
   startShare();
   if (store.get('onboarded', 0) < ONBOARD_VERSION) showOnboarding();
