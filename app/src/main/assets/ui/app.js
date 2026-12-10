@@ -1,0 +1,1574 @@
+/* =========================================================
+   Binkx for Android — UI logic
+   Pages are real Android WebViews (MainActivity.java); this file draws everything around them.
+   ========================================================= */
+'use strict';
+
+const $ = (s, el = document) => el.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('binkx:' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('binkx:' + k, JSON.stringify(v)); } catch {} }
+};
+
+/* ---------------- native bridge (with a stand-in so the UI can be previewed in a normal browser) ---------------- */
+const N = window.BinkxNative || (() => {
+  const fake = (ev, d, ms = 250) => setTimeout(() => window.fromNative && window.fromNative(ev, d), ms);
+  return {
+    ready() {}, version: () => '1.0.0 (preview)',
+    newTab(id, url) { if (url) this.load(id, url); },
+    load(id, url) {
+      fake('loading', { id, on: true, url }, 30);
+      fake('progress', { id, p: 60 }, 120);
+      fake('title', { id, title: (() => { try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return url; } })() }, 200);
+      fake('nav', { id, url, canBack: true, canFwd: false }, 220);
+      fake('loading', { id, on: false, url }, 320);
+    },
+    showTab() {}, closeTab() {}, goBack() {}, goForward() {}, reload() {}, stop() {},
+    setUi() {}, setSystemBars() {}, setBackEnabled() {}, capture() {},
+    suggest(q, token) { fake('suggest', { token, list: [q + ' meaning', q + ' near me', q + ' 2026'] }, 120); },
+    share() {}, setPrefs() {}, clearData() {}, openDownload() {}, openDownloadsFolder() {}, exitApp() {},
+    newGhostTab(id, url) { if (url) this.load(id, url); }, ghostIsolated: () => true, wipeGhost() {}, setSecure() {}, haptic() {},
+    signIn() {}, deviceName: () => 'Preview phone', setPageStyle() {}, saveFile: () => ''
+  };
+})();
+const IS_APP = !!window.BinkxNative;
+
+/* ---------------- motion ---------------- */
+function springEasing(zeta, samples = 48) {
+  const omega = 14, wd = omega * Math.sqrt(1 - zeta * zeta), T = Math.log(500) / (zeta * omega);
+  const pts = [];
+  for (let i = 0; i <= samples; i++) {
+    const t = (i / samples) * T;
+    const x = 1 - Math.exp(-zeta * omega * t) * (Math.cos(wd * t) + (zeta * omega / wd) * Math.sin(wd * t));
+    pts.push(i === samples ? '1' : x.toFixed(4));
+  }
+  return `linear(${pts.join(', ')})`;
+}
+const SPRING = springEasing(0.52), SPRING_SUBTLE = springEasing(0.85); // extra bouncy
+const springOk = CSS.supports('transition-timing-function', SPRING);
+let EASE = springOk ? SPRING : 'cubic-bezier(.34,1.56,.64,1)';
+let MOTION = 1;
+function applyMotion(mode) {
+  document.documentElement.classList.toggle('no-motion', mode === 'off');
+  MOTION = mode === 'off' ? 0 : 1;
+  if (springOk) {
+    EASE = mode === 'subtle' ? SPRING_SUBTLE : SPRING;
+    document.documentElement.style.setProperty('--spring', EASE);
+  }
+}
+const dur = (ms) => Math.max(1, ms * MOTION);
+function springIn(el, from, d = 440) {
+  el.hidden = false;
+  return el.animate([from, { transform: 'none', opacity: 1 }], { duration: dur(d), easing: EASE });
+}
+// close: a small anticipation the other way, then away — and only then hide
+function springOut(el, bounce, to, d = 300) {
+  return new Promise((res) => {
+    const a = el.animate([
+      { transform: 'none', opacity: 1, easing: 'cubic-bezier(.2,0,.4,1)' },
+      { ...bounce, offset: 0.3, easing: 'cubic-bezier(.5,0,.9,.5)' },
+      to
+    ], { duration: dur(d), fill: 'forwards' });
+    a.onfinish = () => { el.hidden = true; a.cancel(); res(); };
+  });
+}
+const nextFrame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/* ---------------- shapes ---------------- */
+function blobPath(n, amp, R = 44, steps = 160) {
+  let d = '';
+  for (let i = 0; i <= steps; i++) {
+    const a = (i / steps) * Math.PI * 2, r = n ? R + amp * Math.cos(n * a) : R;
+    d += (i ? 'L' : 'M') + (50 + r * Math.cos(a - Math.PI / 2)).toFixed(2) + ' ' + (50 + r * Math.sin(a - Math.PI / 2)).toFixed(2);
+  }
+  return d + 'Z';
+}
+const SHAPES = [blobPath(8, 3.6, 45), blobPath(4, 8, 41), blobPath(6, 5, 44), blobPath(12, 2.2, 46), blobPath(5, 5.5, 43), blobPath(0, 0, 47), blobPath(3, 6, 42), blobPath(2, 5, 43)];
+const FLOWER = blobPath(5, 9, 38);
+$('#errPath').setAttribute('d', blobPath(9, 4, 45));
+const LOGO = window.BINKX_LOGO || {};
+
+/* ---------------- colour ---------------- */
+const HUES = [
+  { h: 217, s: 89 }, { h: 4, s: 81 }, { h: 44, s: 97 }, { h: 140, s: 60 },
+  { h: 328, s: 80 }, { h: 266, s: 72 }, { h: 178, s: 70 }, { h: 24, s: 95 }
+];
+const THEMES = [
+  { id: 'rainbow', name: 'Rainbow' }, { id: 'eden', name: 'Eden', h: 146, s: 55 }, { id: 'ocean', name: 'Ocean', h: 205, s: 85 },
+  { id: 'berry', name: 'Berry', h: 330, s: 75 }, { id: 'sunset', name: 'Sunset', h: 18, s: 90 }, { id: 'grape', name: 'Grape', h: 270, s: 65 },
+  { id: 'lemon', name: 'Lemon', h: 50, s: 95 }, { id: 'mint', name: 'Mint', h: 165, s: 60 }
+];
+let isDark = false;
+const hsl = (h, s, l) => `hsl(${h} ${s}% ${l}%)`;
+function hslHex(h, s, l) {
+  s /= 100; l /= 100;
+  const k = (n) => (n + h / 30) % 12, a = s * Math.min(l, 1 - l);
+  const f = (n) => Math.round(255 * (l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1))))).toString(16).padStart(2, '0');
+  return '#' + f(0) + f(8) + f(4);
+}
+function tones(h, s) {
+  const y = h >= 35 && h <= 75;
+  if (!isDark) return {
+    primary: hsl(h, Math.min(s, 85), y ? 33 : 42), onPrimary: '#fff', container: hsl(h, 92, y ? 82 : 88), onContainer: hsl(h, 75, 17),
+    secondaryContainer: hsl(h, 45, 90), tertiary: hsl((h + 70) % 360, 60, 42), tertiaryContainer: hsl((h + 70) % 360, 85, 90),
+    surface: hsl(h, 55, 98.6), dimL: [h, 32, 93.5], c: hsl(h, 38, 95.5), ch: hsl(h, 30, 93), chh: hsl(h, 26, 90.5),
+    onSurface: hsl(h, 18, 11), onSurfaceVariant: hsl(h, 10, 31), outline: hsl(h, 8, 50), outlineVariant: hsl(h, 16, 81)
+  };
+  return {
+    primary: hsl(h, Math.min(s, 90), 77), onPrimary: hsl(h, 80, 15), container: hsl(h, 48, 29), onContainer: hsl(h, 90, 91),
+    secondaryContainer: hsl(h, 22, 25), tertiary: hsl((h + 70) % 360, 70, 78), tertiaryContainer: hsl((h + 70) % 360, 40, 28),
+    surface: hsl(h, 14, 10.5), dimL: [h, 14, 7], c: hsl(h, 13, 13.5), ch: hsl(h, 12, 17), chh: hsl(h, 11, 21),
+    onSurface: hsl(h, 16, 91), onSurfaceVariant: hsl(h, 10, 75), outline: hsl(h, 8, 56), outlineVariant: hsl(h, 10, 30)
+  };
+}
+const THEME_VARS = ['--primary', '--on-primary', '--primary-container', '--on-primary-container', '--secondary-container', '--tertiary', '--tertiary-container',
+  '--surface', '--surface-dim', '--surface-container', '--surface-container-high', '--surface-container-highest', '--on-surface', '--on-surface-variant', '--outline', '--outline-variant'];
+function applyTheme() {
+  const cur = activeTab();
+  const r = document.documentElement.style;
+  if (cur && cur.ghost) { // ghost mode has its own fixed purple-night palette (in style.css)
+    THEME_VARS.forEach((k) => r.removeProperty(k));
+    document.documentElement.classList.add('ghost');
+    N.setSystemBars(false, '#2b2142');
+    return;
+  }
+  document.documentElement.classList.remove('ghost');
+  const hs = themeHue(cur);
+  const t = tones(hs.h, hs.s);
+  const set = (k, v) => r.setProperty(k, v);
+  set('--primary', t.primary); set('--on-primary', t.onPrimary); set('--primary-container', t.container); set('--on-primary-container', t.onContainer);
+  set('--secondary-container', t.secondaryContainer); set('--tertiary', t.tertiary); set('--tertiary-container', t.tertiaryContainer);
+  set('--surface', t.surface); set('--surface-dim', hsl(...t.dimL)); set('--surface-container', t.c); set('--surface-container-high', t.ch);
+  set('--surface-container-highest', t.chh); set('--on-surface', t.onSurface); set('--on-surface-variant', t.onSurfaceVariant);
+  set('--outline', t.outline); set('--outline-variant', t.outlineVariant);
+  N.setSystemBars(!isDark, isDark ? hslHex(hs.h, 48, 29) : hslHex(hs.h, 92, (hs.h >= 35 && hs.h <= 75) ? 82 : 88)); // dock colour behind the status bar + page card
+  const next = settings.theme === 'rainbow' ? HUES[hueCursor % HUES.length] : hs;
+  document.documentElement.style.setProperty('--next-c', tones(next.h, next.s).primary);
+}
+function themeHue(tab) {
+  if (settings.theme === 'rainbow') return tab ? HUES[tab.hue] : HUES[0];
+  return THEMES.find((t) => t.id === settings.theme) || THEMES[1];
+}
+function tabTones(tab) { const hs = settings.theme === 'rainbow' ? HUES[tab.hue] : themeHue(); return tones(hs.h, hs.s); }
+
+/* ---------------- settings + data ---------------- */
+const ENGINES = {
+  google: { name: 'Google', url: 'https://www.google.com/search?q=' },
+  bing: { name: 'Bing', url: 'https://www.bing.com/search?q=' },
+  ddg: { name: 'DuckDuckGo', url: 'https://duckduckgo.com/?q=' },
+  ecosia: { name: 'Ecosia', url: 'https://www.ecosia.org/search?q=' }
+};
+const DEFAULT_SHORTCUTS = [
+  { name: 'Google', url: 'https://www.google.com' }, { name: 'YouTube', url: 'https://m.youtube.com' },
+  { name: 'Gmail', url: 'https://mail.google.com' }, { name: 'Maps', url: 'https://maps.google.com' },
+  { name: 'Wikipedia', url: 'https://en.m.wikipedia.org' }, { name: 'BBC', url: 'https://www.bbc.co.uk' }, { name: 'Claude', url: 'https://claude.ai' }
+];
+const settings = Object.assign({
+  name: '', theme: 'rainbow', mode: 'system', motion: 'bouncy', engine: 'google', suggestions: true,
+  showClaude: true, ntpGreeting: true, ntpShortcuts: true, startup: 'continue', desktop: false, adblock: false
+}, store.get('settings', {}));
+function saveSettings() {
+  store.set('settings', settings);
+  N.setPrefs(JSON.stringify({ adblock: settings.adblock, desktop: settings.desktop }));
+}
+let shortcuts = store.get('shortcuts', DEFAULT_SHORTCUTS);
+let bookmarks = store.get('bookmarks', []);
+let history = store.get('history', []);
+let downloads = [];
+
+const faviconFor = (url) => { try { return `https://www.google.com/s2/favicons?domain=${new URL(url).hostname}&sz=64`; } catch { return ''; } };
+const hostOf = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return u || ''; } };
+const searchUrl = (q) => (ENGINES[settings.engine] || ENGINES.google).url + encodeURIComponent(q);
+function resolveInput(s) {
+  s = String(s || '').trim();
+  if (!s) return null;
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(s) || /^(about|data|mailto|tel):/i.test(s)) return s;
+  if (/^localhost(:\d+)?(\/|$)/i.test(s) || /^\d{1,3}(\.\d{1,3}){3}(:\d+)?(\/|$)/.test(s)) return 'http://' + s;
+  if (!/\s/.test(s) && /^[^\s/?#]+\.[a-z]{2,}(:\d+)?([/?#].*)?$/i.test(s)) return 'https://' + s;
+  return searchUrl(s);
+}
+const isClaude = (u) => { try { return /(^|\.)claude\.ai$/.test(new URL(u).hostname); } catch { return false; } };
+
+/* =========================================================
+   TABS
+   ========================================================= */
+let tabs = [];
+let activeId = null;
+let nextId = 1;
+let hueCursor = 0;
+const activeTab = () => tabs.find((t) => t.id === activeId);
+const normalTabs = () => tabs.filter((t) => !t.ghost);
+const ghostTabs = () => tabs.filter((t) => t.ghost);
+const GHOST_OK = (() => { try { return N.ghostIsolated ? !!N.ghostIsolated() : true; } catch { return true; } })();
+
+function makeTab(id, url, extra = {}) {
+  return Object.assign({ id, url: null, pending: url || null, title: url ? hostOf(url) : 'New tab', hue: hueCursor++ % HUES.length, thumb: null,
+    canBack: false, canFwd: false, loading: false, progress: 0, error: null, opener: null, created: false, fromNtp: false, ghost: false }, extra);
+}
+function createTab(url = null, { background = false, after = null, ghost = false } = {}) {
+  const tab = makeTab(nextId++, url, { ghost });
+  if (ghost) tab.title = url ? hostOf(url) : 'Ghost tab';
+  const idx = after ? tabs.indexOf(after) + 1 : tabs.length;
+  tabs.splice(idx, 0, tab);
+  if (ghost) N.newGhostTab ? N.newGhostTab(tab.id, '') : N.newTab(tab.id, '');
+  else N.newTab(tab.id, '');
+  tab.created = true;
+  if (url && !background) startLoad(tab, url);
+  if (!background || !activeId) activate(tab.id);
+  else render();
+  saveSession();
+  return tab;
+}
+function startLoad(tab, url) {
+  if (!tab.url) tab.fromNtp = true;
+  tab.url = url; tab.pending = null; tab.error = null; tab.loading = true; tab.progress = 10;
+  tab.title = hostOf(url);
+  N.load(tab.id, url);
+  expandBar();
+}
+function activate(id) {
+  const tab = tabs.find((t) => t.id === id);
+  if (!tab) return;
+  const prev = activeTab();
+  if (prev && prev !== tab && prev.url) N.capture(prev.id);
+  activeId = id;
+  if (tab.pending) startLoad(tab, tab.pending); // restored tabs load the first time you open them
+  expandBar();
+  applyTheme();
+  render();
+  saveSession();
+}
+function closeTab(id) {
+  const i = tabs.findIndex((t) => t.id === id);
+  if (i < 0) return;
+  const tab = tabs[i];
+  if (tab.url && !tab.ghost) closedStack.push(tab.url);
+  tabs.splice(i, 1);
+  N.closeTab(id);
+  if (tab.ghost && !ghostTabs().length && N.wipeGhost) {
+    N.wipeGhost(); // last ghost tab gone: wipe its cookies & storage
+    notify({ title: 'Ghost tabs closed', sub: 'Everything from them is gone', icon: 'ghost' });
+  }
+  if (!tabs.length) { createTab(); return; }
+  if (activeId === id) {
+    const opener = tab.opener && tabs.find((t) => t.id === tab.opener);
+    const sameKind = tabs.filter((t) => t.ghost === tab.ghost);
+    const next = opener || sameKind[Math.min(i, sameKind.length - 1)] || tabs[Math.min(i, tabs.length - 1)];
+    activate(next.id);
+  } else render();
+  saveSession();
+}
+const closedStack = [];
+
+function navigate(input) {
+  const url = resolveInput(input);
+  if (!url) return;
+  const tab = activeTab() || createTab();
+  startLoad(tab, url);
+  closeAllOverlays();
+  render();
+}
+function goHome() {
+  const tab = activeTab();
+  if (!tab) return;
+  Object.assign(tab, { url: null, title: tab.ghost ? 'Ghost tab' : 'New tab', loading: false, error: null, fromNtp: false });
+  render();
+}
+
+/* ---------------- events from Android ---------------- */
+window.fromNative = (ev, d) => {
+  const tab = d && d.id != null ? tabs.find((t) => t.id === d.id) : null;
+  switch (ev) {
+    case 'insets': {
+      const r = document.documentElement.style;
+      r.setProperty('--st', d.top + 'px'); r.setProperty('--sb', d.bottom + 'px');
+      r.setProperty('--sl', d.left + 'px'); r.setProperty('--sr', d.right + 'px'); r.setProperty('--ime', d.ime + 'px');
+      break;
+    }
+    case 'dark': if (settings.mode === 'system') { isDark = !!d.on; applyMode(); } break;
+    case 'loading':
+      if (!tab) return;
+      tab.loading = d.on;
+      if (d.on) { tab.error = null; tab.progress = Math.max(tab.progress, 8); }
+      else tab.progress = 100;
+      if (tab.id === activeId) renderBar();
+      if (!d.on) saveSession();
+      break;
+    case 'progress': if (tab) { tab.progress = d.p; if (tab.id === activeId) renderProgress(); } break;
+    case 'title':
+      if (!tab) return;
+      tab.title = d.title || hostOf(tab.url);
+      if (!tab.ghost && history[0] && history[0].url === tab.url) { history[0].title = tab.title; store.set('history', history); }
+      if (tab.id === activeId) renderBar(); else renderStrip();
+      break;
+    case 'nav':
+      if (!tab) return;
+      if (/^https?:/.test(d.url)) { tab.url = d.url; if (!tab.ghost) addHistory(d.url, tab.title); }
+      tab.canBack = d.canBack; tab.canFwd = d.canFwd;
+      if (tab.id === activeId) render();
+      break;
+    case 'scroll':
+      if (!tab || tab.id !== activeId || overlay) return;
+      if (d.y < 24 || d.dy < -6) expandBar();
+      else if (d.dy > 6 && d.y > 80) collapseBar();
+      break;
+    case 'error':
+      if (!tab || d.code === -3) return;
+      tab.error = { desc: d.desc, url: d.url };
+      tab.loading = false;
+      if (tab.id === activeId) render();
+      break;
+    case 'adopt': {
+      const opener = tabs.find((t) => t.id === d.opener);
+      const t = makeTab(d.id, null, { opener: d.opener, created: true, url: 'about:blank', title: 'Loading…', ghost: !!d.ghost });
+      tabs.splice(opener ? tabs.indexOf(opener) + 1 : tabs.length, 0, t);
+      activate(t.id);
+      break;
+    }
+    case 'closed': closeTab(d.id); break;
+    case 'thumb': if (tab) { tab.thumb = d.data; if (thumbWaiter && thumbWaiter.id === tab.id) thumbWaiter.done(); if (overlay === 'switcher') updateCardThumb(tab); } break;
+    case 'suggest': onSuggest(d); break;
+    case 'dl': onDownload(d); break;
+    case 'open': { const target = resolveInput(d.url); if (target) createTab(target); break; }
+    case 'back': handleBack(); break;
+    case 'toast': notify({ title: d.title }); break;
+    case 'pause': saveSession(true); break;
+    case 'account': onAccount(d); break;
+    case 'shareIn': onShareIn(d); break;
+  }
+};
+
+/* ---------------- back button / gesture ---------------- */
+function handleBack() {
+  if (overlay) { closeTopOverlay(); return; }
+  const tab = activeTab();
+  if (!tab) return N.exitApp();
+  if (tab.url && tab.canBack) { N.goBack(tab.id); return; }
+  if (tab.opener && tabs.some((t) => t.id === tab.opener)) { closeTab(tab.id); return; }
+  if (tab.url && tab.fromNtp) { goHome(); return; }
+  N.exitApp();
+}
+function backAvailable() {
+  const tab = activeTab();
+  return !!overlay || !!(tab && ((tab.url && tab.canBack) || tab.opener || (tab.url && tab.fromNtp)));
+}
+
+/* =========================================================
+   LAYOUT SYNC — tells Android how much screen the UI needs
+   ========================================================= */
+const BAR_FULL = 110, BAR_MINI = 34, BAR_TABLET = 100;
+let barCollapsed = false;
+let lastUi = '';
+let lastShown = null;
+let lastSecure = null;
+const isTablet = () => window.innerWidth >= 720;
+function pageVisible() { const t = activeTab(); return !!(t && t.url && !t.error); }
+function syncUi() {
+  const tab = activeTab();
+  const visible = pageVisible();
+  const full = !visible || !!overlay;
+  const tablet = isTablet();
+  document.documentElement.classList.toggle('tablet', tablet);
+  const collapsed = !tablet && barCollapsed && visible && !overlay;
+  $('#bar').classList.toggle('collapsed', collapsed);
+  $('#bar').classList.toggle('page', visible);
+  const barH = tablet ? BAR_TABLET : collapsed ? BAR_MINI : BAR_FULL;
+  document.documentElement.style.setProperty('--bar-h', barH + 'px');
+  const nEl = $('#notifs');
+  const notifH = nEl.childElementCount ? nEl.getBoundingClientRect().height + 16 : 0;
+  // page always keeps the slim bar's space; the full bar floats over the bottom of the page (like Safari)
+  const key = [full, barH + notifH, tablet].join();
+  if (key !== lastUi) {
+    lastUi = key;
+    N.setUi(full, Math.ceil(barH + notifH), tablet ? BAR_TABLET : 0, tablet ? 0 : BAR_MINI);
+  }
+  const shown = visible ? tab.id : -1;
+  if (shown !== lastShown) { lastShown = shown; N.showTab(shown); }
+  const secure = !!(tab && tab.ghost) || (overlay === 'switcher' && switcherGhost);
+  if (secure !== lastSecure && N.setSecure) { lastSecure = secure; N.setSecure(secure); }
+  N.setBackEnabled(backAvailable());
+}
+function collapseBar() { if (!barCollapsed && !isTablet()) { barCollapsed = true; syncUi(); } }
+function expandBar() { if (barCollapsed) { barCollapsed = false; syncUi(); } }
+window.addEventListener('resize', () => {
+  const was = document.documentElement.classList.contains('tablet');
+  if (was !== isTablet()) { lastUi = ''; render(); if (N.setPageStyle) N.setPageStyle(isTablet() ? 22 : 26, isTablet() ? 10 : 8, 6); } // folded / unfolded / rotated
+});
+const haptic = (k) => { try { N.haptic && N.haptic(k); } catch {} };
+
+/* =========================================================
+   RENDER
+   ========================================================= */
+function render() {
+  const tab = activeTab();
+  const ghost = !!(tab && tab.ghost);
+  document.documentElement.classList.toggle('ghost', ghost);
+  const ntp = !(tab && tab.url);
+  $('#ntp').hidden = !ntp || ghost;
+  $('#ghostNtp').hidden = !ntp || !ghost;
+  $('#ghostWarn').hidden = GHOST_OK;
+  $('#errorPage').hidden = !(tab && tab.url && tab.error);
+  if (tab && tab.error) $('#errDetail').textContent = `${hostOf(tab.error.url)} — ${tab.error.desc || 'something went wrong'}`;
+  if (ntp && !ghost) renderNtp();
+  renderBar();
+  renderStrip();
+  syncUi();
+}
+function barLabel(tab) {
+  if (!tab || !tab.url) return null;
+  try {
+    const u = new URL(tab.url);
+    if ((u.hostname.includes('google.') && u.pathname === '/search') || /bing\.com|duckduckgo\.com|ecosia\.org/.test(u.hostname)) {
+      const q = u.searchParams.get('q');
+      if (q) return q;
+    }
+  } catch {}
+  return hostOf(tab.url);
+}
+function iconFor(tab) {
+  if (!tab || !tab.url) return tab && tab.ghost ? 'ghost' : 'search';
+  if (tab.ghost) return 'ghost';
+  return tab.url.startsWith('https://') ? 'lock' : tab.url.startsWith('http://') ? 'warn' : 'globe';
+}
+function faceHtml(tab) {
+  const label = barLabel(tab);
+  return `<span class="omni-icon ${tab && tab.url && tab.url.startsWith('http://') ? 'insecure' : ''}"><svg><use href="#i-${iconFor(tab)}"/></svg></span>
+    <span class="omni-text ${label ? '' : 'placeholder'}">${esc(label || (tab && tab.ghost ? 'Search privately' : 'Search or type a web address'))}</span>`;
+}
+function renderBar() {
+  const tab = activeTab();
+  const label = barLabel(tab);
+  // phone pill
+  const face = $('#pillFace');
+  face.innerHTML = faceHtml(tab) + `<button class="pill-reload" aria-label="${tab && tab.loading ? 'Stop' : 'Reload'}" ${tab && tab.url ? '' : 'hidden'}><svg><use href="#i-${tab && tab.loading ? 'close' : 'reload'}"/></svg></button>`;
+  // tablet
+  document.querySelectorAll('.t-omni').forEach((o) => { o.innerHTML = faceHtml(tab); });
+  // collapsed mini label
+  $('#bar .mini-icon').innerHTML = `<svg><use href="#i-${iconFor(tab)}"/></svg>`;
+  $('#bar .mini-text').textContent = label || '';
+  // buttons
+  const count = (tab && tab.ghost ? ghostTabs() : normalTabs()).length;
+  document.querySelectorAll('.tab-count').forEach((c) => { c.textContent = count > 99 ? ':D' : count; });
+  document.querySelectorAll('[data-act=back]').forEach((b) => { b.disabled = !(tab && tab.canBack); });
+  document.querySelectorAll('[data-act=fwd]').forEach((b) => { b.disabled = !(tab && tab.canFwd); });
+  document.querySelectorAll('[data-act=claude]').forEach((b) => { b.hidden = !settings.showClaude || !!(tab && tab.ghost); });
+  const tr = $('.t-reload');
+  if (tr) tr.innerHTML = `<svg><use href="#i-${tab && tab.loading ? 'close' : 'reload'}"/></svg>`;
+  renderProgress();
+}
+function renderProgress() {
+  const tab = activeTab();
+  const on = !!(tab && tab.url && tab.loading);
+  document.querySelectorAll('.pill-progress, .t-progress').forEach((p) => {
+    p.classList.toggle('on', on);
+    p.firstElementChild.style.width = (on ? Math.max(8, tab.progress) : 100) + '%';
+  });
+}
+function renderStrip() {
+  if (!isTablet()) return;
+  const strip = $('#tabstrip');
+  strip.innerHTML = '';
+  const cur = activeTab();
+  const list = cur && cur.ghost ? ghostTabs() : normalTabs();
+  list.forEach((t) => {
+    const tt = tabTones(t);
+    const b = document.createElement('div');
+    b.className = 'strip-tab' + (t.id === activeId ? ' active' : '');
+    b.style.setProperty('--tab-c', t.ghost ? '#b89cff' : tt.primary);
+    b.style.setProperty('--tab-container', t.ghost ? '#3b2a5c' : tt.container);
+    b.style.setProperty('--tab-on', t.ghost ? '#efe6ff' : tt.onContainer);
+    b.innerHTML = `${t.ghost ? '<svg class="flower"><use href="#i-ghost"/></svg>' : t.url && t.url !== 'about:blank' ? `<img class="fav" src="${esc(faviconFor(t.url))}" alt="">` : `<svg class="flower" viewBox="0 0 100 100"><path d="${FLOWER}"/></svg>`}
+      <span class="st-title">${esc(t.title)}</span><button class="st-x" aria-label="Close tab"><svg><use href="#i-close"/></svg></button>`;
+    const img = b.querySelector('img');
+    if (img) img.onerror = () => { img.style.visibility = 'hidden'; };
+    b.addEventListener('click', (e) => { if (e.target.closest('.st-x')) closeTab(t.id); else activate(t.id); });
+    strip.appendChild(b);
+  });
+  const nb = document.createElement('button');
+  nb.className = 'strip-new';
+  nb.setAttribute('aria-label', 'New tab');
+  nb.innerHTML = `<svg><use href="#i-${cur && cur.ghost ? 'ghost' : 'add'}"/></svg>`;
+  nb.onclick = () => createTab(null, { ghost: !!(cur && cur.ghost) });
+  strip.appendChild(nb);
+  const act = strip.querySelector('.active');
+  if (act) act.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+}
+
+/* ---------------- bar buttons ---------------- */
+$('#bar').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-act]');
+  if (b) {
+    const t = activeTab();
+    switch (b.dataset.act) {
+      case 'back': if (t) N.goBack(t.id); break;
+      case 'fwd': if (t) N.goForward(t.id); break;
+      case 'reload': if (t && t.url) t.loading ? N.stop(t.id) : N.reload(t.id); break;
+      case 'claude': openClaude(); break;
+      case 'tabs': haptic('tick'); openSwitcher(); break;
+      case 'menu': openSheet(); break;
+    }
+    return;
+  }
+  if (e.target.closest('.pill-reload')) { const t = activeTab(); if (t && t.url) t.loading ? N.stop(t.id) : N.reload(t.id); return; }
+  if (e.target.closest('#mini')) { expandBar(); return; }
+  if (e.target.closest('.t-omni')) openSearch();
+});
+
+/* ---------------- the pill: tap to search, swipe sideways to flip tabs (like Safari) ---------------- */
+(() => {
+  const pill = $('#pill'), face = $('#pillFace'), peekL = $('#peekL'), peekR = $('#peekR');
+  let sx = null, sy = 0, dx = 0, mode = null, w = 0;
+  const siblings = () => {
+    const cur = activeTab();
+    const list = cur && cur.ghost ? ghostTabs() : normalTabs();
+    const i = list.indexOf(cur);
+    return { list, i, prev: list[i - 1], next: list[i + 1] };
+  };
+  const peekLabel = (t) => t ? esc(barLabel(t) || (t.ghost ? 'Ghost tab' : 'New tab')) : '<span style="opacity:.6">New tab</span>';
+  pill.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('.pill-reload')) return;
+    sx = e.clientX; sy = e.clientY; dx = 0; mode = null; w = pill.offsetWidth;
+    pill.classList.add('pressed');
+    const s = siblings();
+    peekL.innerHTML = s.prev ? peekLabel(s.prev) : '';
+    peekR.innerHTML = peekLabel(s.next); // swiping past the last tab makes a new one
+  });
+  pill.addEventListener('pointermove', (e) => {
+    if (sx === null) return;
+    dx = e.clientX - sx;
+    if (!mode && (Math.abs(dx) > 8 || Math.abs(e.clientY - sy) > 8)) {
+      mode = Math.abs(dx) > Math.abs(e.clientY - sy) ? 'swipe' : 'none';
+      if (mode === 'swipe') pill.setPointerCapture(e.pointerId);
+    }
+    if (mode !== 'swipe') return;
+    const s = siblings();
+    const resist = (dx > 0 && !s.prev) ? 0.35 : 1; // rubber-band at the first tab
+    const x = dx * resist;
+    face.style.transform = `translateX(${x}px)`;
+    peekL.style.transform = `translateX(${x - w}px)`;
+    peekR.style.transform = `translateX(${x + w}px)`;
+  });
+  const end = () => {
+    if (sx === null) return;
+    sx = null;
+    pill.classList.remove('pressed');
+    if (mode !== 'swipe') { if (!mode) { haptic('tap'); openSearch(); } return; }
+    const s = siblings();
+    const go = dx < -70 ? 'next' : dx > 70 && s.prev ? 'prev' : null;
+    const anim = (el, to, d = 360) => el.animate([{ transform: el.style.transform || 'none' }, { transform: to }], { duration: dur(d), easing: EASE, fill: 'forwards' });
+    if (!go) {
+      [[face, 'none'], [peekL, 'translateX(-100%)'], [peekR, 'translateX(100%)']].forEach(([el, to]) => { anim(el, to).onfinish = function () { el.style.transform = ''; this.cancel(); }; });
+      return;
+    }
+    haptic('tick');
+    const out = go === 'next' ? -w : w;
+    const inc = go === 'next' ? peekR : peekL;
+    const a1 = face.animate([{ transform: face.style.transform }, { transform: `translateX(${out}px)` }], { duration: dur(220), easing: 'cubic-bezier(.2,0,0,1)', fill: 'forwards' });
+    inc.animate([{ transform: inc.style.transform }, { transform: 'translateX(0)' }], { duration: dur(220), easing: 'cubic-bezier(.2,0,0,1)', fill: 'forwards' });
+    a1.onfinish = () => {
+      if (go === 'next') { if (s.next) activate(s.next.id); else createTab(null, { ghost: !!(activeTab() && activeTab().ghost) }); }
+      else activate(s.prev.id);
+      face.getAnimations().forEach((a) => a.cancel()); peekL.getAnimations().forEach((a) => a.cancel()); peekR.getAnimations().forEach((a) => a.cancel());
+      face.style.transform = peekL.style.transform = peekR.style.transform = '';
+      face.animate([{ transform: `translateX(${go === 'next' ? 24 : -24}px)`, opacity: .6 }, { transform: 'none', opacity: 1 }], { duration: dur(420), easing: EASE });
+    };
+  };
+  pill.addEventListener('pointerup', end);
+  pill.addEventListener('pointercancel', () => { sx = null; pill.classList.remove('pressed'); face.style.transform = peekL.style.transform = peekR.style.transform = ''; });
+})();
+
+/* ---------------- new tab page ---------------- */
+let shortcutsKey = '';
+function renderNtp() {
+  const wm = $('#wordmark');
+  if (!wm.childElementCount) wm.innerHTML = wordmarkHtml();
+  const h = new Date().getHours();
+  const part = h < 5 ? 'Still up' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
+  $('#greeting').textContent = `${part}${settings.name ? ', ' + settings.name : ''}`;
+  $('#greeting').hidden = !settings.ntpGreeting;
+  const wrap = $('#shortcuts');
+  wrap.hidden = !settings.ntpShortcuts;
+  const key = JSON.stringify(shortcuts) + isDark;
+  if (key === shortcutsKey && wrap.childElementCount) return;
+  shortcutsKey = key;
+  wrap.innerHTML = '';
+  shortcuts.forEach((s, i) => {
+    const hs = HUES[i % HUES.length], t = tones(hs.h, hs.s);
+    const el = document.createElement('button');
+    el.className = 'sc';
+    el.style.setProperty('--sc-container', t.container); el.style.setProperty('--sc-on', t.onContainer);
+    el.style.animationDelay = 80 + i * 35 + 'ms';
+    el.innerHTML = `<div class="sc-shape"><svg class="shape" viewBox="0 0 100 100"><path d="${SHAPES[i % SHAPES.length]}"/></svg><img alt=""></div><div class="sc-name">${esc(s.name)}</div>`;
+    const img = el.querySelector('img');
+    img.onerror = () => img.replaceWith(Object.assign(document.createElement('span'), { className: 'letter', textContent: (s.name[0] || '?').toUpperCase() }));
+    img.src = faviconFor(s.url);
+    el.onclick = () => navigate(s.url);
+    el.addEventListener('contextmenu', (e) => { e.preventDefault(); haptic('long'); openPanel('shortcut', i); });
+    wrap.appendChild(el);
+  });
+  if (shortcuts.length < 12) {
+    const add = document.createElement('button');
+    add.className = 'sc add';
+    add.innerHTML = `<div class="sc-shape"><svg class="shape" viewBox="0 0 100 100"><path d="${SHAPES[1]}"/></svg><svg style="position:relative;color:var(--on-surface-variant)"><use href="#i-add"/></svg></div><div class="sc-name">Add</div>`;
+    add.onclick = () => openPanel('shortcut', -1);
+    wrap.appendChild(add);
+  }
+}
+function wordmarkHtml(animate = true) {
+  const H = 427;
+  const parts = [{ f: 'b', w: 277, gap: 0, c: '#4285f4' }, { f: 'i', w: 97, gap: 5, c: '#ea4335' }, { f: 'n', w: 249, gap: 16, c: '#fbbc04' },
+    { f: 'k', w: 251, gap: 23, c: '#4285f4' }, { f: 'x', w: 251, gap: 0, c: '#34a853' }];
+  return parts.map((p, i) => `<span class="wm-letter" style="--w:${p.w / H};--g:${p.gap / H};--c:${p.c};-webkit-mask-image:url(${LOGO[p.f]});${animate ? `animation-delay:${i * 55}ms` : 'animation:none'}"></span>`).join('');
+}
+$('#ghostBlob').setAttribute('d', blobPath(7, 5, 44));
+$('#ghostSearch').onclick = () => openSearch();
+
+/* =========================================================
+   OVERLAYS (search, tabs, menu, panels)
+   ========================================================= */
+let overlay = null;
+const overlayStack = [];
+async function showOverlay(name) {
+  overlayStack.push(name);
+  overlay = name;
+  syncUi();            // grow the UI to full screen first…
+  await nextFrame();   // …then animate inside it
+}
+function hideOverlay(name) {
+  const i = overlayStack.lastIndexOf(name);
+  if (i >= 0) overlayStack.splice(i, 1);
+  overlay = overlayStack[overlayStack.length - 1] || null;
+  syncUi();
+}
+function closeTopOverlay() {
+  if (overlay === 'search') closeSearch();
+  else if (overlay === 'switcher') closeSwitcher();
+  else if (overlay === 'sheet') closeSheet();
+  else if (overlay === 'panel') closePanel();
+  else if (overlay === 'onboard') N.exitApp();
+}
+function closeAllOverlays() {
+  ['#search', '#switcher', '#sheet', '#panel', '#zoomer'].forEach((s) => { $(s).hidden = true; });
+  $('#scrim').hidden = true;
+  overlayStack.length = 0;
+  overlay = null;
+  document.activeElement && document.activeElement.blur && document.activeElement.blur();
+  syncUi();
+}
+
+/* ---------------- search ---------------- */
+let suggToken = 0;
+async function openSearch() {
+  const tab = activeTab();
+  await showOverlay('search');
+  const inp = $('#searchInput');
+  inp.value = tab && tab.url && tab.url !== 'about:blank' ? tab.url : '';
+  inp.placeholder = tab && tab.ghost ? 'Search privately' : 'Search or type a web address';
+  $('#searchClear').hidden = !inp.value;
+  springIn($('#search'), { transform: 'translateY(30px)', opacity: 0 }, 400);
+  inp.focus();
+  inp.select();
+  if (N.showKeyboard) N.showKeyboard();
+  buildSuggestions('');
+}
+async function closeSearch() {
+  $('#searchInput').blur();
+  await springOut($('#search'), { transform: 'translateY(-4px)' }, { transform: 'translateY(30px)', opacity: 0 }, 260);
+  hideOverlay('search');
+}
+$('#ntpSearch').onclick = openSearch;
+$('#searchBack').onclick = closeSearch;
+$('#searchClear').onclick = () => { const i = $('#searchInput'); i.value = ''; i.focus(); $('#searchClear').hidden = true; buildSuggestions(''); };
+$('#searchInput').addEventListener('input', (e) => { $('#searchClear').hidden = !e.target.value; buildSuggestions(e.target.value); });
+$('#searchInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); navigate(e.target.value); } });
+
+let localSugg = [];
+function buildSuggestions(q) {
+  q = q.trim();
+  const token = ++suggToken;
+  const ql = q.toLowerCase();
+  const items = [];
+  const ghost = !!(activeTab() && activeTab().ghost);
+  if (q) {
+    const direct = resolveInput(q);
+    const isSearch = direct.startsWith((ENGINES[settings.engine] || ENGINES.google).url);
+    items.push(isSearch ? { kind: 'search', main: q, go: q } : { kind: 'url', main: direct, sub: 'Go to site', go: direct });
+  }
+  const seen = new Set();
+  const pool = q ? [...bookmarks.map((b) => ({ ...b, bm: true })), ...(ghost ? [] : history)] : (ghost ? [] : history.slice(0, 40));
+  pool.filter((h) => !q || (h.title || '').toLowerCase().includes(ql) || h.url.toLowerCase().includes(ql))
+    .filter((h) => !seen.has(h.url) && seen.add(h.url))
+    .slice(0, q ? 4 : 6)
+    .forEach((h) => items.push({ kind: h.bm ? 'bookmark' : 'history', main: h.title || h.url, sub: hostOf(h.url), go: h.url }));
+  localSugg = items;
+  paintSuggestions(items);
+  if (q && settings.suggestions) N.suggest(q, token);
+}
+function onSuggest(d) {
+  if (d.token !== suggToken) return;
+  const q = $('#searchInput').value.trim().toLowerCase();
+  const extra = (d.list || []).filter((s) => s.toLowerCase() !== q).slice(0, 6).map((s) => ({ kind: 'search', main: s, go: s }));
+  paintSuggestions([...localSugg, ...extra]);
+}
+function paintSuggestions(items) {
+  const box = $('#suggestions');
+  box.innerHTML = '';
+  items.forEach((s, i) => {
+    const b = document.createElement('div');
+    b.className = 'sugg';
+    b.setAttribute('role', 'button');
+    const icon = s.kind === 'search' ? '<svg><use href="#i-search"/></svg>'
+      : s.kind === 'bookmark' ? '<svg style="color:#f4b400"><use href="#i-star"/></svg>'
+      : s.kind === 'history' ? '<svg><use href="#i-history"/></svg>' : `<img src="${esc(faviconFor(s.go))}" alt="">`;
+    b.innerHTML = `${icon}<div class="s-text"><div class="s-main">${esc(s.main)}</div>${s.sub ? `<div class="s-sub">${esc(s.sub)}</div>` : ''}</div>
+      ${s.kind === 'search' ? '<button class="s-fill" aria-label="Use this"><svg><use href="#i-back"/></svg></button>' : ''}`;
+    b.addEventListener('click', (e) => {
+      if (e.target.closest('.s-fill')) { const inp = $('#searchInput'); inp.value = s.main + ' '; inp.focus(); buildSuggestions(inp.value); return; }
+      navigate(s.go);
+    });
+    box.appendChild(b);
+  });
+}
+
+/* =========================================================
+   TAB SWITCHER — the page zooms into its card, and back out
+   ========================================================= */
+let switcherGhost = false;
+let thumbWaiter = null;
+function waitForThumb(tab, ms = 260) {
+  return new Promise((res) => {
+    if (!tab || !tab.url) return res();
+    const timer = setTimeout(() => { thumbWaiter = null; res(); }, ms);
+    thumbWaiter = { id: tab.id, done: () => { clearTimeout(timer); thumbWaiter = null; res(); } };
+    N.capture(tab.id);
+  });
+}
+function pageRect() {
+  const st = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--st')) || 0;
+  const sb = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sb')) || 0;
+  const top = isTablet() ? st + BAR_TABLET : st;
+  const bottom = window.innerHeight - (isTablet() ? sb : sb + BAR_MINI);
+  return { left: 0, top, width: window.innerWidth, height: Math.max(100, bottom - top) };
+}
+function setZoomer(tab) {
+  const z = $('#zoomer');
+  if (tab && tab.url && tab.thumb) { z.style.backgroundImage = `url(${tab.thumb})`; z.innerHTML = ''; }
+  else {
+    z.style.backgroundImage = 'none';
+    z.innerHTML = tab && tab.ghost ? '<div class="z-ntp" style="background:#1b1429;color:#6f5a99"><svg style="width:60px;height:60px"><use href="#i-ghost"/></svg></div>'
+      : `<div class="z-ntp"><div class="wordmark" style="--wm-h:40px">${wordmarkHtml(false)}</div></div>`;
+  }
+  return z;
+}
+// animate the zoomer between two rects using transforms only (smooth)
+function zoomBetween(from, to, radiusFrom, radiusTo, d) {
+  const z = $('#zoomer');
+  z.hidden = false;
+  Object.assign(z.style, { left: to.left + 'px', top: to.top + 'px', width: to.width + 'px', height: to.height + 'px' });
+  const sx = from.width / to.width, sy = from.height / to.height;
+  return z.animate([
+    { transform: `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${sx}, ${sy})`, borderRadius: `${radiusFrom / sx}px / ${radiusFrom / sy}px` },
+    { transform: 'none', borderRadius: radiusTo + 'px' }
+  ], { duration: dur(d), easing: EASE, fill: 'forwards' });
+}
+async function openSwitcher() {
+  const tab = activeTab();
+  switcherGhost = !!(tab && tab.ghost);
+  await waitForThumb(tab);
+  await showOverlay('switcher');
+  renderSwitcher();
+  const sw = $('#switcher');
+  sw.hidden = false;
+  setSwitcherMode(switcherGhost); // measure the toggle now that it's visible
+  const card = $('#swGrid .card.active');
+  if (!MOTION || !card) { sw.animate([{ opacity: 0 }, { opacity: 1 }], { duration: dur(200) }); return; }
+  card.style.visibility = 'hidden';
+  const to = card.getBoundingClientRect();
+  setZoomer(tab);
+  sw.animate([{ opacity: 0 }, { opacity: 1 }], { duration: dur(220), easing: 'ease-out' });
+  [...$('#swGrid').children].forEach((c, i) => { if (c !== card) c.animate([{ transform: 'scale(.9)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: dur(420), delay: 60 + i * 25, easing: EASE, fill: 'backwards' }); });
+  const a = zoomBetween(pageRect(), { left: to.left, top: to.top, width: to.width, height: to.height }, 0, 24, 460);
+  a.onfinish = () => { card.style.visibility = ''; $('#zoomer').hidden = true; a.cancel(); };
+}
+async function closeSwitcher(target = activeTab()) {
+  const sw = $('#switcher');
+  const card = target && [...$('#swGrid').children].find((c) => c.dataset.id === String(target.id));
+  if (target && target.id !== activeId) activate(target.id);
+  if (!MOTION || !card) {
+    await springOut(sw, { opacity: 1 }, { opacity: 0 }, 200);
+    hideOverlay('switcher');
+    return;
+  }
+  const from = card.getBoundingClientRect();
+  card.style.visibility = 'hidden';
+  setZoomer(target);
+  const to = pageRect();
+  const pageShows = !!(target.url && !target.error);
+  const a = zoomBetween({ left: from.left, top: from.top, width: from.width, height: from.height }, pageShows ? to : { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight }, 24, 0, 420);
+  sw.animate([{ opacity: 1 }, { opacity: 0 }], { duration: dur(260), delay: 60, fill: 'forwards' }).onfinish = function () { sw.hidden = true; this.cancel(); };
+  await new Promise((r) => { a.onfinish = r; });
+  hideOverlay('switcher'); // the real page appears exactly where the zoom ended
+  await wait(70);
+  $('#zoomer').hidden = true;
+  a.cancel();
+}
+function updateCardThumb(tab) {
+  const card = [...$('#swGrid').children].find((c) => c.dataset.id === String(tab.id));
+  const body = card && card.querySelector('.card-body');
+  if (body && tab.thumb) body.innerHTML = `<img src="${tab.thumb}" alt="">`;
+}
+function setSwitcherMode(ghost) {
+  switcherGhost = ghost;
+  const sw = $('#switcher');
+  sw.classList.toggle('ghosts', ghost);
+  $('#segTabs').classList.toggle('sel', !ghost);
+  $('#segGhost').classList.toggle('sel', ghost);
+  const pill = $('.sw-seg-pill'), target = ghost ? $('#segGhost') : $('#segTabs');
+  pill.style.width = target.offsetWidth + 'px';
+  pill.style.transform = `translateX(${target.offsetLeft - 4}px)`;
+  $('#swNewLabel').textContent = ghost ? 'New ghost tab' : 'New tab';
+  $('#swNew').querySelector('svg').innerHTML = `<use href="#i-${ghost ? 'ghost' : 'add'}"/>`;
+  syncUi();
+}
+function renderSwitcher() {
+  const list = switcherGhost ? ghostTabs() : normalTabs();
+  $('#swTitle').textContent = `${normalTabs().length} tab${normalTabs().length === 1 ? '' : 's'}`;
+  $('#swGhostTitle').textContent = ghostTabs().length ? `Ghost ${ghostTabs().length}` : 'Ghost';
+  setSwitcherMode(switcherGhost);
+  const grid = $('#swGrid');
+  const scroll = grid.scrollTop;
+  grid.innerHTML = '';
+  if (!list.length) {
+    grid.innerHTML = switcherGhost
+      ? `<div class="sw-empty"><svg><use href="#i-ghost"/></svg><div>No ghost tabs. Open one to browse without leaving a trace.</div></div>`
+      : `<div class="sw-empty">No tabs</div>`;
+  }
+  list.forEach((t, i) => {
+    const tt = tabTones(t);
+    const c = document.createElement('div');
+    c.className = 'card' + (t.id === activeId ? ' active' : '') + (t.ghost ? ' ghost' : '');
+    c.dataset.id = t.id;
+    c.style.setProperty('--tab-c', tt.primary); c.style.setProperty('--tab-container', tt.container); c.style.setProperty('--tab-on', tt.onContainer);
+    c.style.animation = 'none';
+    c.innerHTML = `<div class="card-head">${t.ghost ? '<svg class="flower"><use href="#i-ghost"/></svg>' : `<svg class="flower" viewBox="0 0 100 100"><path d="${FLOWER}"/></svg>`}
+        <span class="c-title">${esc(t.title)}</span><button class="c-x" aria-label="Close tab"><svg><use href="#i-close"/></svg></button></div>
+      <div class="card-body">${t.url && t.thumb ? `<img src="${t.thumb}" alt="">` : t.ghost ? '<div class="c-ghost"><svg><use href="#i-ghost"/></svg></div>' : `<div class="c-ntp"><div class="wordmark">${wordmarkHtml(false)}</div></div>`}</div>`;
+    c.querySelector('.c-x').onclick = (e) => { e.stopPropagation(); flingCard(c, t, 1); };
+    c.addEventListener('click', () => { haptic('tap'); closeSwitcher(t); });
+    swipeToClose(c, t);
+    grid.appendChild(c);
+  });
+  grid.scrollTop = scroll;
+}
+function flingCard(card, t, dir) {
+  haptic('tick');
+  const rest = [...$('#swGrid').children].filter((c) => c !== card);
+  const before = new Map(rest.map((c) => [c, c.getBoundingClientRect()]));
+  card.animate([{ transform: card.style.transform || 'none', opacity: 1 }, { transform: `translateX(${dir * 120}%) rotate(${dir * 8}deg)`, opacity: 0 }],
+    { duration: dur(220), easing: 'cubic-bezier(.3,0,.8,.4)', fill: 'forwards' }).onfinish = () => {
+    const wasActive = t.id === activeId;
+    closeTab(t.id);
+    renderSwitcher();
+    // the other cards glide into the gap
+    [...$('#swGrid').children].forEach((c) => {
+      const old = [...before.entries()].find(([el]) => el.dataset.id === c.dataset.id);
+      if (!old) return;
+      const now = c.getBoundingClientRect();
+      const dx = old[1].left - now.left, dy = old[1].top - now.top;
+      if (dx || dy) c.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], { duration: dur(460), easing: EASE });
+    });
+    if (wasActive && !(switcherGhost ? ghostTabs() : normalTabs()).length && switcherGhost) setSwitcherMode(true);
+  };
+}
+function swipeToClose(card, t) {
+  let sx = null, sy = 0, dx = 0, horizontal = null;
+  card.addEventListener('pointerdown', (e) => { if (e.target.closest('.c-x')) return; sx = e.clientX; sy = e.clientY; dx = 0; horizontal = null; });
+  card.addEventListener('pointermove', (e) => {
+    if (sx === null) return;
+    dx = e.clientX - sx;
+    if (horizontal === null && (Math.abs(dx) > 8 || Math.abs(e.clientY - sy) > 8)) {
+      horizontal = Math.abs(dx) > Math.abs(e.clientY - sy);
+      if (horizontal) card.setPointerCapture(e.pointerId);
+    }
+    if (horizontal) { card.style.transform = `translateX(${dx}px) rotate(${dx / 30}deg)`; card.style.opacity = String(1 - Math.min(0.7, Math.abs(dx) / 400)); }
+  });
+  const end = () => {
+    if (sx === null) return;
+    sx = null;
+    if (!horizontal) return;
+    card.addEventListener('click', (e) => e.stopImmediatePropagation(), { capture: true, once: true });
+    if (Math.abs(dx) > 100) { flingCard(card, t, Math.sign(dx)); return; }
+    card.animate([{ transform: card.style.transform, opacity: card.style.opacity }, { transform: 'none', opacity: 1 }], { duration: dur(420), easing: EASE });
+    card.style.transform = ''; card.style.opacity = '';
+  };
+  card.addEventListener('pointerup', end);
+  card.addEventListener('pointercancel', end);
+}
+$('#swDone').onclick = () => closeSwitcher();
+$('#segTabs').onclick = () => { if (switcherGhost) { haptic('tick'); switcherGhost = false; renderSwitcher(); } };
+$('#segGhost').onclick = () => { if (!switcherGhost) { haptic('tick'); switcherGhost = true; renderSwitcher(); } };
+$('#swNew').onclick = async () => {
+  const ghost = switcherGhost;
+  const sw = $('#switcher');
+  await springOut(sw, { transform: 'scale(1.01)' }, { transform: 'scale(.96)', opacity: 0 }, 240);
+  hideOverlay('switcher');
+  createTab(null, { ghost });
+};
+
+/* ---------------- menu sheet ---------------- */
+async function openSheet() {
+  await showOverlay('sheet');
+  const tab = activeTab();
+  const page = !!(tab && tab.url);
+  const starred = page && bookmarks.some((b) => b.url === tab.url);
+  const body = $('#sheetBody');
+  const q = [
+    ['back', 'Back', !(tab && tab.canBack), () => N.goBack(tab.id)],
+    ['forward', 'Forward', !(tab && tab.canFwd), () => N.goForward(tab.id)],
+    [starred ? 'star' : 'star-outline', starred ? 'Saved' : 'Bookmark', !page, toggleBookmark],
+    ['reload', 'Reload', !page, () => N.reload(tab.id)],
+    ['send', 'Share', false, () => openPanel('share')]
+  ];
+  const items = [
+    ['newtab', 'New tab', () => createTab()],
+    ['ghost', 'New ghost tab', () => createTab(null, { ghost: true })],
+    ...(settings.showClaude ? [] : [['spark', 'Claude', openClaude]]),
+    ['bookmarks', 'Bookmarks', () => openPanel('bookmarks')],
+    ['history', 'History', () => openPanel('history')],
+    ['download', 'Downloads', () => openPanel('downloads')],
+    ['desktop', 'Desktop site', null, 'desktop'],
+    ['settings', 'Settings', () => openPanel('settings')]
+  ];
+  const acctRow = account
+    ? `<button class="acct-row" data-acct>${account.picture ? `<img src="${esc(account.picture)}" alt="" referrerpolicy="no-referrer">` : `<span class="acct-letter">${esc(account.name[0])}</span>`}<div><b>${esc(account.name)}</b><small>${esc(account.email || '')}</small></div><span class="chip">${shareDevices.length} device${shareDevices.length === 1 ? '' : 's'}</span></button>`
+    : `<button class="acct-row" data-acct><span class="acct-letter"><svg style="width:22px;height:22px"><use href="#i-person"/></svg></span><div><b>Sign in</b><small>Sync with Binkx Share</small></div></button>`;
+  body.innerHTML = acctRow + `<div class="quick">${q.map(([ic, l, dis], i) => `<button data-q="${i}" ${dis ? 'disabled' : ''} class="${ic === 'star' ? 'on' : ''}"><svg><use href="#i-${ic}"/></svg>${esc(l)}</button>`).join('')}</div>
+    <div class="m-list">${items.map(([ic, l, , sw], i) => `<button class="m-item" data-m="${i}"><svg><use href="#i-${ic}"/></svg>${esc(l)}${sw ? `<span class="switch m-end ${settings[sw] ? 'on' : ''}"></span>` : ''}</button>`).join('')}</div>`;
+  body.querySelector('[data-acct]').onclick = async () => { await closeSheet(); account ? openPanel('share') : signIn(); };
+  body.querySelectorAll('[data-q]').forEach((b, i) => {
+    const qt = tones(HUES[i % HUES.length].h, HUES[i % HUES.length].s);
+    b.style.setProperty('--q-bg', qt.container); b.style.setProperty('--q-fg', qt.onContainer);
+    b.onclick = async () => { haptic('tap'); const fn = q[b.dataset.q][3]; await closeSheet(); fn(); };
+    if (MOTION) b.animate([{ opacity: 0, transform: 'translateY(14px) scale(.9)' }, { opacity: 1, transform: 'none' }], { duration: dur(420), delay: 30 + i * 24, easing: EASE, fill: 'backwards' });
+  });
+  body.querySelectorAll('.m-item').forEach((b, i) => {
+    const hs = HUES[i % HUES.length];
+    b.style.setProperty('--mi-c', items[i][0] === 'ghost' ? '#8b6fd6' : tones(hs.h, hs.s).primary);
+    b.onclick = async () => {
+      const [, , fn, sw] = items[b.dataset.m];
+      haptic('tap');
+      if (sw) {
+        settings[sw] = !settings[sw]; saveSettings();
+        b.querySelector('.switch').classList.toggle('on', settings[sw]);
+        notify({ title: settings.desktop ? 'Showing desktop sites' : 'Showing mobile sites', icon: 'desktop' });
+        return;
+      }
+      await closeSheet();
+      fn();
+    };
+    if (MOTION) b.animate([{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], { duration: dur(380), delay: 90 + i * 18, easing: EASE, fill: 'backwards' });
+  });
+  $('#scrim').hidden = false;
+  $('#scrim').animate([{ opacity: 0 }, { opacity: 1 }], { duration: dur(200) });
+  springIn($('#sheet'), { transform: 'translateY(100%)' }, 480);
+}
+async function closeSheet() {
+  $('#scrim').animate([{ opacity: 1 }, { opacity: 0 }], { duration: dur(220), fill: 'forwards' }).onfinish = function () { $('#scrim').hidden = true; this.cancel(); };
+  await springOut($('#sheet'), { transform: 'translateY(-10px)' }, { transform: 'translateY(100%)' }, 300);
+  hideOverlay('sheet');
+}
+$('#scrim').onclick = () => closeSheet();
+// drag the sheet down to dismiss
+(() => {
+  const sheet = $('#sheet');
+  let sy = null, dy = 0;
+  sheet.addEventListener('pointerdown', (e) => { if (e.target.closest('button') && !e.target.closest('.grabber')) return; sy = e.clientY; dy = 0; sheet.setPointerCapture(e.pointerId); });
+  sheet.addEventListener('pointermove', (e) => { if (sy === null) return; const raw = e.clientY - sy; dy = raw > 0 ? raw : raw / 6; sheet.style.transform = `translateY(${dy}px)`; });
+  const end = () => {
+    if (sy === null) return;
+    sy = null;
+    if (dy > 90) {
+      haptic('tick');
+      sheet.animate([{ transform: `translateY(${dy}px)` }, { transform: 'translateY(100%)' }], { duration: dur(220), easing: 'cubic-bezier(.3,0,.8,.4)', fill: 'forwards' }).onfinish = function () {
+        sheet.hidden = true; this.cancel(); sheet.style.transform = '';
+        $('#scrim').hidden = true; hideOverlay('sheet');
+      };
+    } else {
+      sheet.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: dur(420), easing: EASE });
+      sheet.style.transform = '';
+    }
+  };
+  sheet.addEventListener('pointerup', end);
+  sheet.addEventListener('pointercancel', end);
+})();
+
+function openClaude() {
+  const open = normalTabs().find((t) => t.url && isClaude(t.url));
+  if (open) activate(open.id);
+  else createTab('https://claude.ai/new', { after: activeTab() });
+}
+$('#errRetry').onclick = () => { const t = activeTab(); if (t && t.url) { t.error = null; startLoad(t, t.url); render(); } };
+
+/* ---------------- bookmarks / history ---------------- */
+function toggleBookmark() {
+  const tab = activeTab();
+  if (!tab || !tab.url) return;
+  const i = bookmarks.findIndex((b) => b.url === tab.url);
+  if (i >= 0) {
+    const removed = bookmarks.splice(i, 1)[0];
+    notify({ title: 'Bookmark removed', icon: 'star-outline', action: 'Undo', onAction: () => { bookmarks.splice(i, 0, removed); store.set('bookmarks', bookmarks); } });
+  } else {
+    bookmarks.unshift({ url: tab.url, title: tab.title, time: Date.now() });
+    notify({ title: 'Added to bookmarks', sub: tab.title, icon: 'star' });
+  }
+  store.set('bookmarks', bookmarks);
+}
+function addHistory(url, title) {
+  if (history[0] && history[0].url === url) return;
+  history.unshift({ url, title: title || hostOf(url), time: Date.now() });
+  if (history.length > 2000) history.length = 2000;
+  store.set('history', history);
+}
+
+/* ---------------- downloads ---------------- */
+const fmtBytes = (b) => !b || b < 0 ? '' : b < 1024 ? b + ' B' : b < 1048576 ? (b / 1024).toFixed(0) + ' KB' : b < 1073741824 ? (b / 1048576).toFixed(1) + ' MB' : (b / 1073741824).toFixed(2) + ' GB';
+const EXT_HUES = { zip: 4, pdf: 1, png: 3, jpg: 3, jpeg: 3, gif: 3, webp: 3, mp4: 5, mov: 5, mp3: 6, apk: 3, doc: 0, docx: 0, mcaddon: 3, mcpack: 3 };
+function onDownload(d) {
+  const i = downloads.findIndex((x) => x.key === d.key);
+  const was = i >= 0 ? downloads[i].state : null;
+  if (i < 0) downloads.unshift(d); else downloads[i] = Object.assign(downloads[i], d);
+  if (d.state === 'completed' && was !== 'completed') {
+    notify({ title: d.name, sub: 'Downloaded' + (d.total ? ' · ' + fmtBytes(d.total) : ''), icon: 'check', action: 'Open', onAction: () => N.openDownload(d.uri) });
+  } else if (d.state === 'failed') {
+    notify({ title: d.name, sub: 'Download failed', icon: 'warn' });
+  }
+  if (overlay === 'panel' && panelKind === 'downloads') renderPanel();
+}
+
+/* ---------------- panels ---------------- */
+let panelKind = null, panelArg = null;
+const PANEL_TITLES = { bookmarks: 'Bookmarks', history: 'History', downloads: 'Downloads', settings: 'Settings', shortcut: 'Shortcut', share: 'Binkx Share' };
+async function openPanel(kind, arg = null) {
+  panelKind = kind; panelArg = arg;
+  await showOverlay('panel');
+  renderPanel();
+  $('#panelBody').scrollTop = 0;
+  springIn($('#panel'), { transform: 'translateX(100%)' }, 460);
+}
+async function closePanel() {
+  if (panelKind === 'share') pendingShare = null;
+  document.activeElement && document.activeElement.blur && document.activeElement.blur();
+  await springOut($('#panel'), { transform: 'translateX(-8px)' }, { transform: 'translateX(100%)' }, 300);
+  panelKind = null;
+  hideOverlay('panel');
+}
+$('#panelBack').onclick = closePanel;
+
+const emptyHtml = (icon, text) => `<div class="empty"><svg><use href="#i-${icon}"/></svg><div>${esc(text)}</div></div>`;
+function row({ icon, title, sub = '', onOpen, onHold, bg, fg, extra = '' }, i = 0) {
+  const el = document.createElement('div');
+  el.className = 'row';
+  el.style.animationDelay = Math.min(i * 22, 300) + 'ms';
+  if (bg) { el.style.setProperty('--r-bg', bg); el.style.setProperty('--r-fg', fg); }
+  el.innerHTML = `<div class="r-icon">${icon}</div><div class="r-text"><div class="r-title">${esc(title)}</div>${sub ? `<div class="r-sub">${esc(sub)}</div>` : ''}${extra}</div>`;
+  const img = el.querySelector('.r-icon img');
+  if (img) img.onerror = () => img.replaceWith(document.createTextNode((title || '?')[0].toUpperCase()));
+  if (onOpen) el.addEventListener('click', onOpen);
+  if (onHold) el.addEventListener('contextmenu', (e) => { e.preventDefault(); onHold(); });
+  return el;
+}
+function searchBox(body, placeholder, value, onInput) {
+  const sb = document.createElement('div');
+  sb.className = 'p-search';
+  sb.innerHTML = `<svg><use href="#i-search"/></svg><input placeholder="${esc(placeholder)}" value="${esc(value)}">`;
+  sb.querySelector('input').addEventListener('input', (e) => onInput(e.target.value));
+  body.appendChild(sb);
+}
+let panelFilter = '';
+function renderPanel() {
+  const body = $('#panelBody');
+  $('#panelTitle').textContent = PANEL_TITLES[panelKind] || '';
+  body.innerHTML = '';
+  const f = panelFilter.toLowerCase();
+  const match = (x) => !f || (x.title || '').toLowerCase().includes(f) || x.url.toLowerCase().includes(f);
+  const listWrap = document.createElement('div');
+
+  if (panelKind === 'bookmarks' || panelKind === 'history') {
+    searchBox(body, 'Search ' + panelKind, panelFilter, (v) => { panelFilter = v; fill(); });
+    body.appendChild(listWrap);
+    const fill = () => {
+      const fl = panelFilter.toLowerCase();
+      const m = (x) => !fl || (x.title || '').toLowerCase().includes(fl) || x.url.toLowerCase().includes(fl);
+      listWrap.innerHTML = '';
+      if (panelKind === 'bookmarks') {
+        const list = bookmarks.filter(m);
+        if (!list.length) { listWrap.innerHTML = emptyHtml('star-outline', fl ? 'No matches' : 'No bookmarks yet. Tap the star in the menu.'); return; }
+        list.forEach((b, i) => listWrap.appendChild(row({
+          icon: `<img src="${esc(faviconFor(b.url))}" alt="">`, title: b.title || b.url, sub: hostOf(b.url),
+          onOpen: () => navigate(b.url),
+          onHold: () => { const idx = bookmarks.indexOf(b); bookmarks.splice(idx, 1); store.set('bookmarks', bookmarks); fill();
+            notify({ title: 'Bookmark removed', icon: 'star-outline', action: 'Undo', onAction: () => { bookmarks.splice(idx, 0, b); store.set('bookmarks', bookmarks); if (panelKind === 'bookmarks') fill(); } }); }
+        }, i)));
+      } else {
+        const list = history.filter(m).slice(0, 300);
+        if (!list.length) { listWrap.innerHTML = emptyHtml('history', fl ? 'No matches' : 'No history yet'); return; }
+        let lastDay = '';
+        list.forEach((h, i) => {
+          const d = new Date(h.time);
+          const day = d.toDateString() === new Date().toDateString() ? 'Today'
+            : d.toDateString() === new Date(Date.now() - 864e5).toDateString() ? 'Yesterday'
+            : d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+          if (day !== lastDay) { listWrap.insertAdjacentHTML('beforeend', `<div class="group-label">${esc(day)}</div>`); lastDay = day; }
+          listWrap.appendChild(row({
+            icon: `<img src="${esc(faviconFor(h.url))}" alt="">`, title: h.title || h.url,
+            sub: `${d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })} · ${hostOf(h.url)}`,
+            onOpen: () => navigate(h.url),
+            onHold: () => { history.splice(history.indexOf(h), 1); store.set('history', history); fill(); }
+          }, i));
+        });
+        const foot = document.createElement('div');
+        foot.className = 'panel-foot';
+        foot.innerHTML = '<button class="btn danger">Clear history</button>';
+        foot.querySelector('button').onclick = () => { history = []; store.set('history', history); fill(); notify({ title: 'History cleared', icon: 'check' }); };
+        listWrap.appendChild(foot);
+      }
+    };
+    fill();
+    return;
+  }
+
+  if (panelKind === 'downloads') {
+    if (!downloads.length) body.innerHTML = emptyHtml('download', 'Files you download show up here');
+    downloads.forEach((d, i) => {
+      const ext = (d.name.split('.').pop() || '').toLowerCase().slice(0, 4);
+      const hs = HUES[EXT_HUES[ext] ?? 0], t = tones(hs.h, hs.s);
+      body.appendChild(row({
+        icon: esc((ext || 'file').toUpperCase()), bg: t.container, fg: t.onContainer, title: d.name,
+        sub: d.state === 'completed' ? fmtBytes(d.total) || 'Done' : d.state === 'failed' ? 'Failed' : 'Downloading…',
+        extra: d.state === 'progressing' ? '<div class="r-bar"><i></i></div>' : '',
+        onOpen: d.state === 'completed' && d.uri ? () => N.openDownload(d.uri) : null
+      }, i));
+    });
+    const foot = document.createElement('div');
+    foot.className = 'panel-foot';
+    foot.innerHTML = '<button class="btn tonal">Open Downloads folder</button>';
+    foot.querySelector('button').onclick = () => N.openDownloadsFolder();
+    body.appendChild(foot);
+    return;
+  }
+
+  if (panelKind === 'shortcut') {
+    const i = panelArg, editing = i >= 0;
+    $('#panelTitle').textContent = editing ? 'Edit shortcut' : 'Add shortcut';
+    const c = document.createElement('div');
+    c.className = 'set-card';
+    c.innerHTML = `<h3>Name</h3><input class="set-input" id="scName" maxlength="24" value="${esc(editing ? shortcuts[i].name : '')}">
+      <h3 style="margin-top:14px">Web address</h3><input class="set-input" id="scUrl" inputmode="url" autocapitalize="off" value="${esc(editing ? shortcuts[i].url : '')}">
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px">${editing ? '<button class="btn danger" id="scDel" style="margin-right:auto">Remove</button>' : ''}<button class="btn filled" id="scSave">Save</button></div>`;
+    body.appendChild(c);
+    $('#scSave').onclick = () => {
+      const name = $('#scName').value.trim();
+      let url = $('#scUrl').value.trim();
+      if (!name || !url) return;
+      if (!/^[a-z]+:\/\//i.test(url)) url = 'https://' + url;
+      if (editing) shortcuts[i] = { name, url }; else shortcuts.push({ name, url });
+      store.set('shortcuts', shortcuts); shortcutsKey = ''; renderNtp(); closePanel();
+    };
+    if (editing) $('#scDel').onclick = () => { shortcuts.splice(i, 1); store.set('shortcuts', shortcuts); shortcutsKey = ''; renderNtp(); closePanel(); };
+    return;
+  }
+
+  if (panelKind === 'settings') renderSettings(body);
+  if (panelKind === 'share') renderSharePanel(body);
+}
+
+/* ---------------- settings ---------------- */
+function renderSettings(body) {
+  let n = 0;
+  const section = (title, sub = '') => {
+    const c = document.createElement('div');
+    c.className = 'set-card';
+    const hs = HUES[n % HUES.length];
+    c.style.setProperty('--card-c', tones(hs.h, hs.s).primary);
+    c.style.animationDelay = n++ * 30 + 'ms';
+    c.innerHTML = `<h3>${esc(title)}</h3>${sub ? `<p>${esc(sub)}</p>` : ''}`;
+    body.appendChild(c);
+    return c;
+  };
+  const switchRow = (card, key, label, sub = '', after) => {
+    const r = document.createElement('button');
+    r.className = 'switch-row';
+    r.innerHTML = `<span><span class="sr-label">${esc(label)}</span>${sub ? `<span class="sr-sub">${esc(sub)}</span>` : ''}</span><span class="switch ${settings[key] ? 'on' : ''}"></span>`;
+    r.onclick = () => { settings[key] = !settings[key]; r.querySelector('.switch').classList.toggle('on', settings[key]); saveSettings(); after && after(); };
+    card.appendChild(r);
+  };
+  const segRow = (card, label, key, opts, after) => {
+    const r = document.createElement('div');
+    r.className = 'seg-row';
+    r.innerHTML = `${label ? `<span class="sr-label">${esc(label)}</span>` : ''}<div class="segmented">${opts.map(([v, l]) => `<button data-v="${esc(v)}" class="${v === settings[key] ? 'sel' : ''}">${esc(l)}</button>`).join('')}</div>`;
+    r.querySelectorAll('button').forEach((b) => b.onclick = () => {
+      settings[key] = b.dataset.v; saveSettings();
+      r.querySelectorAll('button').forEach((x) => x.classList.toggle('sel', x === b));
+      after && after();
+    });
+    card.appendChild(r);
+  };
+
+  const acc = section('Account & Binkx Share');
+  acc.insertAdjacentHTML('beforeend', account
+    ? `<div class="about">${account.picture ? `<img src="${esc(account.picture)}" alt="" referrerpolicy="no-referrer" style="border-radius:50%">` : ''}<div><b>${esc(account.name)}</b><br><span>${esc(account.email || '')}</span></div></div><div style="margin-top:12px"><button class="btn tonal" id="setOut">Sign out</button></div>`
+    : `<p>Sign in to send tabs, text and files between your devices.</p><button class="btn filled" id="setIn">Sign in with Google</button>`);
+  const so = acc.querySelector('#setOut'); if (so) so.onclick = signOut;
+  const si = acc.querySelector('#setIn'); if (si) si.onclick = signIn;
+
+  const you = section('You');
+  you.insertAdjacentHTML('beforeend', `<input class="set-input" maxlength="24" value="${esc(settings.name)}" placeholder="Your name for the new tab page">`);
+  you.querySelector('input').addEventListener('input', (e) => { settings.name = e.target.value.trim(); saveSettings(); });
+
+  const look = section('Look & feel', 'Rainbow gives every tab its own colour.');
+  const sw = document.createElement('div');
+  sw.className = 'swatches';
+  THEMES.forEach((t) => {
+    const w = document.createElement('div');
+    w.className = 'swatch-wrap';
+    const bg = t.id === 'rainbow' ? 'conic-gradient(#4285f4, #ea4335, #fbbc04, #34a853, #4285f4)' : `linear-gradient(135deg, ${hsl(t.h, t.s, 45)} 50%, ${hsl(t.h, 90, 85)} 50%)`;
+    w.innerHTML = `<button class="swatch ${settings.theme === t.id ? 'sel' : ''}" style="background:${bg}" aria-label="${esc(t.name)}"></button><div class="swatch-label">${esc(t.name)}</div>`;
+    w.querySelector('button').onclick = () => {
+      settings.theme = t.id; saveSettings(); applyTheme(); render();
+      sw.querySelectorAll('.swatch').forEach((x) => x.classList.toggle('sel', x === w.querySelector('button')));
+    };
+    sw.appendChild(w);
+  });
+  look.appendChild(sw);
+  segRow(look, 'Appearance', 'mode', [['system', 'System'], ['light', 'Light'], ['dark', 'Dark']], applyMode);
+  segRow(look, 'Animations', 'motion', [['bouncy', 'Bouncy'], ['subtle', 'Subtle'], ['off', 'Off']], () => applyMotion(settings.motion));
+  switchRow(look, 'showClaude', 'Show Claude button', 'Pinned next to the address bar', renderBar);
+
+  const ntp = section('New tab page');
+  switchRow(ntp, 'ntpGreeting', 'Greeting', '', renderNtp);
+  switchRow(ntp, 'ntpShortcuts', 'Shortcuts', 'Long-press a shortcut to edit it', renderNtp);
+
+  const st = section('When Binkx opens');
+  segRow(st, '', 'startup', [['continue', 'My tabs'], ['newtab', 'New tab']]);
+
+  const se = section('Search');
+  segRow(se, 'Search engine', 'engine', Object.entries(ENGINES).map(([k, v]) => [k, v.name]));
+  switchRow(se, 'suggestions', 'Search suggestions');
+
+  const br = section('Browsing');
+  switchRow(br, 'desktop', 'Desktop sites', 'Ask websites for their computer version');
+  switchRow(br, 'adblock', 'Block ads & trackers', 'Basic blocker — catches common ad networks');
+
+  const pr = section('Privacy');
+  const clr = document.createElement('div');
+  clr.innerHTML = '<button class="btn danger">Clear browsing data</button>';
+  clr.querySelector('button').onclick = () => {
+    N.clearData(); history = []; store.set('history', history);
+    notify({ title: 'Browsing data cleared', sub: 'History, cookies and cache', icon: 'check' });
+  };
+  pr.appendChild(clr);
+
+  const ab = section('About');
+  ab.insertAdjacentHTML('beforeend', `<div class="about"><img src="icon.png" alt=""><div><b>Binkx Browse</b><br><span>Version ${esc(N.version())} · Android</span></div></div>`);
+}
+
+/* =========================================================
+   NOTIFICATIONS — small, quiet, swipe to dismiss
+   ========================================================= */
+const live = [];
+function notify({ title, sub = '', icon = 'info', action = '', onAction = null, timeout = 3500 } = {}) {
+  const dupe = live.find((n) => n.title === title && !n.closing);
+  if (dupe) return dupe;
+  const box = $('#notifs');
+  const el = document.createElement('div');
+  el.className = 'notif';
+  el.setAttribute('role', 'status');
+  el.innerHTML = `<span class="n-ico"><svg><use href="#i-${icon}"/></svg></span>
+    <div class="n-text"><div class="n-title">${esc(title)}</div>${sub ? `<div class="n-sub">${esc(sub)}</div>` : ''}</div>
+    ${action ? `<button class="n-act">${esc(action)}</button>` : ''}${timeout ? '<div class="n-timer"><i></i></div>' : ''}`;
+  box.appendChild(el);
+  const n = { el, title, closing: false };
+  let timer = null;
+  n.dismiss = (fling = 0) => {
+    if (n.closing) return;
+    n.closing = true;
+    timer && timer.cancel();
+    live.splice(live.indexOf(n), 1);
+    const h = el.offsetHeight;
+    const out = fling
+      ? el.animate([{ transform: el.style.transform || 'none', opacity: el.style.opacity || 1 }, { transform: `translateX(${fling > 0 ? 110 : -110}%) rotate(${fling > 0 ? 5 : -5}deg)`, opacity: 0 }], { duration: dur(240), easing: 'cubic-bezier(.3,0,.8,.4)', fill: 'forwards' })
+      : el.animate([{ transform: 'none', opacity: 1 }, { transform: 'translateY(-3px) scale(1.01)', offset: 0.3 }, { transform: 'translateY(12px) scale(.94)', opacity: 0 }], { duration: dur(280), easing: 'cubic-bezier(.4,0,.8,.4)', fill: 'forwards' });
+    out.onfinish = () => {
+      el.animate([{ height: h + 'px', marginTop: '0px' }, { height: '0px', marginTop: '-8px', minHeight: '0px', paddingTop: '0px', paddingBottom: '0px' }], { duration: dur(200), easing: 'cubic-bezier(.3,0,.2,1)', fill: 'forwards' })
+        .onfinish = () => { el.remove(); syncUi(); };
+    };
+  };
+  if (action) el.querySelector('.n-act').onclick = () => { n.dismiss(); onAction && onAction(); };
+  let sx = null, vx = 0, lx = 0, lt = 0;
+  el.addEventListener('pointerdown', (e) => { if (e.target.closest('button')) return; sx = lx = e.clientX; lt = performance.now(); el.setPointerCapture(e.pointerId); timer && timer.pause(); });
+  el.addEventListener('pointermove', (e) => {
+    if (sx === null) return;
+    const dx = e.clientX - sx, now = performance.now();
+    vx = (e.clientX - lx) / Math.max(1, now - lt); lx = e.clientX; lt = now;
+    el.style.transform = `translateX(${dx}px) rotate(${dx / 40}deg)`;
+    el.style.opacity = String(Math.max(0.2, 1 - Math.abs(dx) / 300));
+  });
+  const release = (e) => {
+    if (sx === null) return;
+    const dx = e.clientX - sx; sx = null;
+    if (Math.abs(dx) > 80 || Math.abs(vx) > 0.6) return n.dismiss(dx || vx);
+    if (Math.abs(dx) < 6 && !action) return n.dismiss(); // tap to dismiss
+    el.animate([{ transform: el.style.transform, opacity: el.style.opacity }, { transform: 'none', opacity: 1 }], { duration: dur(420), easing: EASE });
+    el.style.transform = ''; el.style.opacity = '';
+    timer && timer.play();
+  };
+  el.addEventListener('pointerup', release);
+  el.addEventListener('pointercancel', release);
+  live.push(n);
+  while (live.filter((x) => !x.closing).length > 3) live.find((x) => !x.closing).dismiss();
+  syncUi(); // make room for it if a page is showing
+  requestAnimationFrame(() => el.animate([{ transform: 'translateY(16px) scale(.94)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: dur(420), easing: EASE }));
+  if (timeout) {
+    timer = el.querySelector('.n-timer i').animate([{ transform: 'scaleX(1)' }, { transform: 'scaleX(0)' }], { duration: timeout, fill: 'forwards' });
+    timer.onfinish = () => n.dismiss();
+  }
+  return n;
+}
+
+/* press feedback: things squish and spring back */
+document.addEventListener('pointerdown', (e) => {
+  if (!MOTION) return;
+  const host = e.target.closest('.icon-btn, .btn, .m-item, .quick button, .sc, .omni, .tabs-btn, .claude-btn, .fab, .strip-tab, .ntp-search, .dev-btn, .ob-mode, .acct-row');
+  if (!host) return;
+  host.animate([{ transform: 'scale(1)' }, { transform: 'scale(.9)' }], { duration: 90, easing: 'ease-out', fill: 'forwards' });
+  const up = () => {
+    host.getAnimations().forEach((a) => a.cancel());
+    host.animate([{ transform: 'scale(.9)' }, { transform: 'scale(1)' }], { duration: dur(460), easing: EASE });
+    window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up);
+  };
+  window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
+}, { passive: true });
+
+/* =========================================================
+   ACCOUNT + BINKX SHARE
+   ========================================================= */
+let account = store.get('account', null);
+let shareStatus = 'off', shareDevices = [];
+const shareInbox = store.get('share-inbox', []);
+let pendingShare = null; // something shared into Binkx from another app
+const timeAgo = (t) => { const s = (Date.now() - t) / 1000; return s < 60 ? 'just now' : s < 3600 ? Math.floor(s / 60) + ' min ago' : s < 86400 ? Math.floor(s / 3600) + ' h ago' : Math.floor(s / 86400) + ' d ago'; };
+function pushInbox(item) { shareInbox.unshift({ ...item, at: Date.now() }); shareInbox.length = Math.min(shareInbox.length, 20); store.set('share-inbox', shareInbox); if (panelKind === 'share') renderPanel(); }
+async function startShare() {
+  if (!account || !window.BinkxShare) return;
+  let devId = store.get('device-id', null);
+  if (!devId) { devId = crypto.randomUUID(); store.set('device-id', devId); }
+  const name = (N.deviceName && N.deviceName()) || 'Android phone';
+  try {
+    await BinkxShare.start(account, { id: devId, name, platform: 'android' }, {
+      onStatus: (s) => { shareStatus = s; if (panelKind === 'share') renderPanel(); },
+      onDevices: (d) => { shareDevices = d; if (panelKind === 'share') renderPanel(); },
+      onMessage: (m) => {
+        const from = m.fromName || 'Another device';
+        haptic('confirm');
+        if (m.type === 'tab') { pushInbox({ kind: 'tab', title: m.title || hostOf(m.url), url: m.url, from }); notify({ title: m.title || hostOf(m.url), sub: `From ${from}`, icon: 'send', action: 'Open', onAction: () => createTab(m.url), timeout: 8000 }); }
+        else if (m.type === 'text') { pushInbox({ kind: 'text', title: m.text.slice(0, 80), text: m.text, from }); notify({ title: m.text.slice(0, 60), sub: `Text from ${from}`, icon: 'send', action: 'Copy', onAction: () => copyText(m.text), timeout: 8000 }); }
+      },
+      onFile: async (f) => {
+        const b64 = await new Promise((r) => { const fr = new FileReader(); fr.onload = () => r(String(fr.result).split(',')[1] || ''); fr.readAsDataURL(new Blob([f.bytes])); });
+        const uri = N.saveFile ? N.saveFile(f.name, f.mime, b64) : '';
+        haptic('confirm');
+        pushInbox({ kind: 'file', title: f.name, uri, from: f.fromName });
+        notify({ title: f.name, sub: `From ${f.fromName || 'another device'} · in Downloads`, icon: 'download', action: uri ? 'Open' : '', onAction: () => N.openDownload(uri), timeout: 8000 });
+      },
+      onError: (msg) => notify({ title: msg, icon: 'warn' })
+    });
+  } catch (e) { shareStatus = 'offline'; }
+}
+function copyText(t) {
+  const ta = document.createElement('textarea'); ta.value = t; document.body.appendChild(ta); ta.select();
+  try { document.execCommand('copy'); notify({ title: 'Copied', icon: 'check' }); } catch {}
+  ta.remove();
+}
+function signIn() { haptic('tap'); N.signIn ? N.signIn() : notify({ title: 'Sign-in works in the app', icon: 'person' }); }
+let signInWaiter = null;
+function onAccount(d) {
+  if (d.error) {
+    if (d.error === 'setup') notify({ title: 'Google sign-in isn’t set up yet', sub: 'Add your client ID — see GOOGLE_SETUP.md', icon: 'person', timeout: 7000 });
+    else if (!/cancel/i.test(d.error)) notify({ title: 'Sign-in didn’t finish', sub: d.error, icon: 'warn' });
+    signInWaiter && signInWaiter(false);
+    return;
+  }
+  const p = parseIdToken(d.idToken);
+  if (!p) return;
+  account = { ...p, name: d.name || p.name, picture: d.picture || p.picture };
+  store.set('account', account);
+  haptic('confirm');
+  notify({ title: `Signed in as ${account.name}`, sub: 'Binkx Share is on', icon: 'check' });
+  startShare();
+  signInWaiter && signInWaiter(true);
+  if (panelKind) renderPanel();
+}
+function signOut() { account = null; store.set('account', null); window.BinkxShare && BinkxShare.stop(); shareDevices = []; notify({ title: 'Signed out', icon: 'person' }); if (panelKind) renderPanel(); }
+$('#shareFile').addEventListener('change', async (e) => {
+  const f = e.target.files[0]; e.target.value = '';
+  if (f) sendFileToDevices(f);
+});
+async function sendFileToDevices(file, to = 'all') {
+  const n = notify({ title: `Sending ${file.name}…`, icon: 'send', timeout: 0 });
+  try { await BinkxShare.sendFile(file, to); n.dismiss(); haptic('confirm'); notify({ title: `${file.name} sent`, icon: 'check' }); }
+  catch (err) { n.dismiss(); notify({ title: 'Couldn’t send that file', sub: err.message, icon: 'warn' }); }
+}
+function onShareIn(d) {
+  if (d.error) { notify({ title: d.error, icon: 'warn' }); return; }
+  pendingShare = d;
+  if (!account) { notify({ title: 'Sign in to send this to your other devices', icon: 'person', action: 'Sign in', onAction: signIn, timeout: 7000 }); }
+  openPanel('share');
+}
+function renderSharePanel(body) {
+  if (!account) {
+    body.innerHTML = `<div class="ob-step" style="padding:40px 10px"><div class="ob-hero"><svg viewBox="0 0 100 100"><path d="${SHAPES[2]}"/></svg><svg><use href="#i-send"/></svg></div>
+      <h2>Binkx Share</h2><p>Sign in with Google on your phone and laptop to send tabs, text and files between them — end-to-end encrypted.</p>
+      <button class="ob-google" id="shSign"><b>G</b>Sign in with Google</button></div>`;
+    $('#shSign').onclick = signIn;
+    return;
+  }
+  const tab = activeTab();
+  const what = pendingShare ? (pendingShare.data ? { kind: 'file', label: pendingShare.name } : { kind: 'text', label: pendingShare.text })
+    : tab && tab.url && !tab.ghost ? { kind: 'tab', label: tab.title } : null;
+  body.innerHTML = `${what ? `<div class="share-preview"><b>${what.kind === 'tab' ? 'This tab' : what.kind === 'file' ? 'File' : 'Text'}:</b> ${esc(String(what.label).slice(0, 140))}</div>` : ''}
+    <div class="group-label">${what ? 'Send to' : 'Your devices'} ${shareStatus === 'online' ? '' : '· connecting…'}</div>
+    <div id="devList"></div>
+    <div class="btn-row" style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 4px">
+      <button class="btn tonal" id="shFile">Send a file</button>
+      ${tab && tab.url ? '<button class="btn text" id="shOther">Share to other apps</button>' : ''}</div>
+    ${shareInbox.length ? '<div class="group-label">Received</div><div id="inbox"></div>' : ''}`;
+  const list = $('#devList');
+  if (!shareDevices.length) list.innerHTML = '<div class="share-preview">Sign in to Binkx on your laptop with the same Google account and it’ll show up here.</div>';
+  shareDevices.forEach((d) => {
+    const b = document.createElement('button');
+    b.className = 'dev-btn';
+    b.innerHTML = `<i><svg><use href="#i-${d.platform === 'android' ? 'phone' : 'laptop'}"/></svg></i><div><b>${esc(d.name)}</b><small>Seen ${timeAgo(d.seen)}</small></div><svg class="send"><use href="#i-send"/></svg>`;
+    b.disabled = !what;
+    b.onclick = async () => {
+      try {
+        if (what.kind === 'tab') await BinkxShare.sendTab(tab.url, tab.title, d.id);
+        else if (what.kind === 'text') await BinkxShare.sendText(pendingShare.text, d.id);
+        else { const bin = Uint8Array.from(atob(pendingShare.data), (c) => c.charCodeAt(0)); await sendFileToDevices(new File([bin], pendingShare.name, { type: pendingShare.mime || '' }), d.id); }
+        b.classList.add('sent'); haptic('confirm');
+        if (what.kind !== 'file') notify({ title: 'Sent to ' + d.name, icon: 'check' });
+        pendingShare = null;
+      } catch (e) { notify({ title: 'Couldn’t send', sub: e.message, icon: 'warn' }); }
+    };
+    list.appendChild(b);
+  });
+  $('#shFile').onclick = () => $('#shareFile').click();
+  const other = $('#shOther'); if (other) other.onclick = () => N.share(tab.url, tab.title);
+  const inbox = $('#inbox');
+  if (inbox) shareInbox.slice(0, 8).forEach((i, n) => inbox.appendChild(row({
+    icon: `<svg style="width:20px;height:20px"><use href="#i-${i.kind === 'file' ? 'download' : i.kind === 'text' ? 'copy' : 'globe'}"/></svg>`, title: i.title, sub: `${i.from || ''} · ${timeAgo(i.at)}`,
+    onOpen: () => { if (i.kind === 'tab') navigate(i.url); else if (i.kind === 'file' && i.uri) N.openDownload(i.uri); else copyText(i.text); }
+  }, n)));
+}
+
+/* =========================================================
+   FIRST-RUN SETUP: welcome → sign in → features → look
+   ========================================================= */
+const ONBOARD_VERSION = 2;
+function showOnboarding() {
+  const wrap = document.createElement('section');
+  wrap.id = 'onboard';
+  wrap.innerHTML = '<div class="ob-step"></div><div class="ob-nav"><div class="ob-dots"><i></i><i></i><i></i><i></i></div><div class="ob-btns" style="display:flex;gap:6px"></div></div>';
+  $('#app').appendChild(wrap);
+  overlayStack.push('onboard'); overlay = 'onboard'; syncUi();
+  const stepEl = wrap.querySelector('.ob-step'), btns = wrap.querySelector('.ob-btns');
+  let step = 0;
+  const feat = (hue, icon, title, text, i) => { const t = tones(HUES[hue].h, HUES[hue].s); return `<div class="ob-feat" style="animation-delay:${i * 70}ms"><i style="--f-bg:${t.container};--f-fg:${t.onContainer}"><svg><use href="#i-${icon}"/></svg></i><div><b>${title}</b><span>${text}</span></div></div>`; };
+  const steps = [
+    () => ({ html: `<div class="wordmark">${wordmarkHtml()}</div><h2>Welcome to Binkx</h2><p>A colourful, bouncy browser that’s a bit different. Let’s get you set up.</p>`, next: 'Let’s go' }),
+    () => ({ html: `<div class="ob-hero"><svg viewBox="0 0 100 100"><path d="${SHAPES[2]}"/></svg><svg><use href="#i-person"/></svg></div>
+        <h2>${account ? `Hi ${esc(account.name.split(' ')[0])}!` : 'Sign in'}</h2>
+        <p>${account ? 'You’re signed in — Binkx Share is ready.' : 'Sign in with Google to send tabs, text and files between Binkx on your phone and laptop.'}</p>
+        ${account ? '' : '<button class="ob-google"><b>G</b>Sign in with Google</button>'}`, next: account ? 'Next' : 'Skip' }),
+    () => ({ html: `<h2>Meet Binkx</h2><div class="ob-feats">
+        ${feat(0, 'tabs', 'Swipe the bar', 'Swipe the address bar left and right to flip between tabs.', 0)}
+        ${feat(5, 'ghost', 'Ghost mode', 'Private tabs that vanish without a trace.', 1)}
+        ${feat(3, 'send', 'Binkx Share', 'Send tabs, text and files to your laptop, encrypted.', 2)}
+        ${feat(7, 'spark', 'Claude, one tap away', 'Right there in your toolbar.', 3)}</div>`, next: 'Next' }),
+    () => ({ html: `<h2>Pick your look</h2><p>Change it any time in Settings.</p><div class="ob-modes">
+        ${[['system', 'Auto'], ['light', 'Light'], ['dark', 'Dark']].map(([v, l]) => `<button class="ob-mode ${settings.mode === v ? 'sel' : ''}" data-mode="${v}"><div class="ob-prev" style="background:${v === 'dark' ? '#1b1b22' : v === 'light' ? '#f4f2fa' : 'linear-gradient(135deg,#f4f2fa 50%,#1b1b22 50%)'};color:${v === 'dark' ? '#fff' : '#000'}"></div>${l}</button>`).join('')}</div>`, next: 'Start browsing' })
+  ];
+  function show(dir = 1) {
+    const s = steps[step]();
+    stepEl.innerHTML = s.html;
+    btns.innerHTML = `${step > 0 ? '<button class="btn text" data-b="back">Back</button>' : ''}<button class="btn filled" data-b="next">${s.next}</button>`;
+    wrap.querySelectorAll('.ob-dots i').forEach((d, i) => d.classList.toggle('on', i === step));
+    stepEl.animate([{ opacity: 0, transform: `translateX(${dir * 60}px) scale(.96)` }, { opacity: 1, transform: 'none' }], { duration: dur(520), easing: EASE });
+    const g = stepEl.querySelector('.ob-google');
+    if (g) g.onclick = () => { signInWaiter = (ok) => { signInWaiter = null; if (ok) show(0); }; signIn(); };
+    stepEl.querySelectorAll('[data-mode]').forEach((b) => b.onclick = () => {
+      haptic('tick'); settings.mode = b.dataset.mode; saveSettings();
+      if (settings.mode === 'system') isDark = matchMedia('(prefers-color-scheme: dark)').matches;
+      applyMode();
+      stepEl.querySelectorAll('[data-mode]').forEach((x) => x.classList.toggle('sel', x === b));
+    });
+    btns.querySelector('[data-b=next]').onclick = () => { haptic('tap'); if (step < steps.length - 1) { step++; show(1); } else finish(); };
+    const back = btns.querySelector('[data-b=back]'); if (back) back.onclick = () => { step--; show(-1); };
+  }
+  function finish() {
+    store.set('onboarded', ONBOARD_VERSION);
+    haptic('confirm');
+    wrap.animate([{ transform: 'none', opacity: 1 }, { transform: 'scale(1.04)', offset: .3 }, { transform: 'scale(.9)', opacity: 0 }], { duration: dur(380), easing: 'cubic-bezier(.4,0,.8,.4)', fill: 'forwards' })
+      .onfinish = () => { wrap.remove(); hideOverlay('onboard'); render(); };
+  }
+  wrap.animate([{ opacity: 0 }, { opacity: 1 }], { duration: dur(300) });
+  show(0);
+}
+
+/* =========================================================
+   SESSION + STARTUP
+   ========================================================= */
+let saveTimer;
+function saveSession(now) {
+  const write = () => {
+    const keep = tabs.filter((t) => !t.opener && !t.ghost);
+    const cur = activeTab();
+    store.set('session', { urls: keep.map((t) => t.url || t.pending || null), active: Math.max(0, keep.indexOf(cur && !cur.ghost ? cur : keep[0])) });
+  };
+  clearTimeout(saveTimer);
+  if (now) write(); else saveTimer = setTimeout(write, 500);
+}
+function applyMode() {
+  if (settings.mode !== 'system') isDark = settings.mode === 'dark';
+  document.documentElement.classList.toggle('dark', isDark);
+  shortcutsKey = '';
+  applyTheme();
+  render();
+}
+
+(function start() {
+  applyMotion(settings.motion);
+  isDark = settings.mode === 'dark' || (settings.mode === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
+  document.documentElement.classList.toggle('dark', isDark);
+  document.documentElement.classList.toggle('tablet', isTablet());
+  saveSettings();
+  const sess = store.get('session', null);
+  if (settings.startup === 'continue' && sess && Array.isArray(sess.urls) && sess.urls.length) {
+    sess.urls.forEach((u) => {
+      const t = makeTab(nextId++, u);
+      tabs.push(t);
+      N.newTab(t.id, '');
+      t.created = true;
+    });
+    activate(tabs[Math.min(sess.active || 0, tabs.length - 1)].id);
+  } else {
+    createTab();
+  }
+  applyTheme();
+  render();
+  if (N.setPageStyle) N.setPageStyle(isTablet() ? 22 : 26, isTablet() ? 10 : 8, 6); // page floats as a rounded card
+  N.ready();
+  startShare();
+  if (store.get('onboarded', 0) < ONBOARD_VERSION) showOnboarding();
+})();
