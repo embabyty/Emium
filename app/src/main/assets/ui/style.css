@@ -548,3 +548,82 @@ body { font-size: 15.5px; }
 /* tab switcher */
 .sw-grid { gap: 10px; padding: 6px 10px calc(100px + var(--sb)); }
 .card { will-change: transform; transition: box-shadow .3s; }
+
+/* =========================================================
+   v1.3.1 — Windows-app vibes: soft tinted window, quiet chrome,
+   colour glows, rainbow ring while typing. Transform-only bar collapse.
+   ========================================================= */
+@property --ang { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+@keyframes ring { to { --ang: 360deg; } }
+:root { --dock: var(--surface-dim); --on-dock: var(--on-surface-variant); }
+:root.ghost { --dock: #2b2142; --on-dock: #efe6ff; }
+
+/* the dock background is its own layer that slides down when the bar tucks away (GPU transform, no resizing) */
+#bar, :root:not(.tablet) #bar.page { background: transparent; }
+#bar::before {
+  display: block; content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(240px 90px at 10% 100%, color-mix(in srgb, var(--primary) 14%, transparent), transparent 70%),
+    radial-gradient(220px 90px at 90% 110%, color-mix(in srgb, var(--tertiary) 10%, transparent), transparent 70%),
+    var(--dock);
+  transition: transform .42s var(--spring);
+}
+#bar.collapsed::before { transform: translateY(calc(100% - 30px - var(--sb))); }
+.p-wrap { will-change: transform, opacity; transition: transform .42s var(--spring), opacity .2s; }
+#bar.collapsed .p-wrap { transform: translateY(46px) scale(.86); opacity: 0; transition: transform .32s cubic-bezier(.3,0,.8,.15), opacity .18s; }
+.mini { transition: opacity .2s, transform .42s var(--spring); transform: translateY(8px); }
+.mini::before { background: color-mix(in srgb, var(--surface) 70%, transparent); }
+.mini-text { color: var(--on-surface); font-weight: 600; }
+
+/* address pill = the Windows omnibox */
+.pill { background: var(--surface); box-shadow: 0 1px 3px rgba(0,0,0,.06), 0 4px 14px color-mix(in srgb, var(--primary) 10%, transparent); }
+.p-wrap .omni-icon { background: color-mix(in srgb, var(--primary) 14%, transparent); color: var(--primary); }
+.p-wrap .omni-icon.insecure { background: #c5221f; color: #fff; }
+.omni-text { font-weight: 500; color: var(--on-surface); }
+:root.ghost .pill { background: #3b2a5c; }
+:root.ghost .p-wrap .omni-icon { background: #b89cff; color: #21143d; }
+
+/* quiet tool buttons that pick up the tab colour when pressed */
+.p-tools .icon-btn, .tabs-btn, .p-back { background: transparent; color: var(--on-dock); }
+.p-tools .icon-btn:active, .tabs-btn:active, .p-back:active { background: color-mix(in srgb, var(--primary) 14%, transparent); color: var(--primary); }
+.tabs-btn span { background: transparent; color: var(--primary); border: 2px solid currentColor; border-radius: 8px; }
+:root.ghost .tabs-btn span { color: #b89cff; }
+.claude-mini { background: #f6e7df !important; color: #c15f3c; }
+
+/* search: same soft window + the spinning rainbow ring from Windows */
+#search {
+  background:
+    radial-gradient(500px 200px at 10% 105%, color-mix(in srgb, var(--primary) 16%, transparent), transparent 70%),
+    radial-gradient(400px 180px at 90% 105%, color-mix(in srgb, var(--tertiary) 10%, transparent), transparent 70%),
+    var(--surface-dim);
+}
+#searchBack { background: transparent; color: var(--on-surface-variant); }
+.search-field { position: relative; isolation: isolate; box-shadow: 0 8px 26px color-mix(in srgb, var(--primary) 22%, transparent); }
+.search-field::before {
+  content: ""; position: absolute; inset: -2px; border-radius: inherit; padding: 2px; pointer-events: none; z-index: 1;
+  background: conic-gradient(from var(--ang), #4285f4, #ea4335, #fbbc04, #34a853, #4285f4);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
+  animation: ring 3s linear infinite;
+}
+.search-field .omni-icon { background: color-mix(in srgb, var(--primary) 14%, transparent); color: var(--primary); }
+#search .sugg { background: var(--surface); box-shadow: 0 1px 3px rgba(0,0,0,.05); border-radius: 18px; }
+#search .sugg .s-ic { background: var(--surface-container-high); color: var(--on-surface-variant); }
+#search .sugg .s-main { font-weight: 500; }
+#search .sugg.top { background: var(--primary-container); color: var(--on-primary-container); }
+#search .sugg.top .s-ic { background: var(--primary); color: var(--on-primary); }
+#search .sugg.top .s-sub, #search .sugg.top .s-fill { color: var(--on-primary-container); }
+:root.ghost #search { background: linear-gradient(to top, #2b2142, #160f24); }
+:root.ghost #search .sugg { background: rgba(59,42,92,.75); }
+
+/* switcher + panels sit on the same tinted window */
+#switcher:not(.ghosts) {
+  background:
+    radial-gradient(500px 200px at 10% -40px, color-mix(in srgb, var(--primary) 14%, transparent), transparent 70%),
+    radial-gradient(400px 180px at 90% -60px, color-mix(in srgb, var(--tertiary) 10%, transparent), transparent 70%),
+    var(--surface-dim);
+}
+.card { box-shadow: 0 1px 3px rgba(0,0,0,.06), 0 6px 16px color-mix(in srgb, var(--tab-c) 14%, transparent); }
+.card-head { background: var(--tab-container); color: var(--tab-on); font-weight: 600; }
+.card.active { box-shadow: 0 0 0 3px var(--tab-c), 0 8px 22px color-mix(in srgb, var(--tab-c) 26%, transparent); }
+#panel { will-change: transform; }
+.card-head .flower path { fill: var(--tab-c); }

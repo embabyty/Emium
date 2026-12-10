@@ -31,6 +31,7 @@ import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.MotionEvent;
 import android.view.ContextThemeWrapper;
 import android.view.WindowManager;
 import android.webkit.CookieManager;
@@ -171,7 +172,16 @@ public class MainActivity extends Activity {
         pageHost.setClipToOutline(true);
         root.addView(pageHost, new FrameLayout.LayoutParams(MATCH, MATCH));
 
-        ui = new WebView(this);
+        // the UI layer always covers the whole screen (resizing a WebView mid-animation is what made it laggy);
+        // touches outside the bar fall through to the page underneath
+        ui = new WebView(this) {
+            private boolean passing = false;
+            @Override public boolean dispatchTouchEvent(MotionEvent ev) {
+                if (ev.getActionMasked() == MotionEvent.ACTION_DOWN) passing = !uiFull && !inUiStrip(ev.getY());
+                if (passing) return false;
+                return super.dispatchTouchEvent(ev);
+            }
+        };
         ui.setBackgroundColor(Color.TRANSPARENT);
         setupUi();
         root.addView(ui, new FrameLayout.LayoutParams(MATCH, MATCH));
@@ -284,21 +294,14 @@ public class MainActivity extends Activity {
         pageHost.invalidateOutline();
 
         FrameLayout.LayoutParams ul = (FrameLayout.LayoutParams) ui.getLayoutParams();
-        if (uiFull) {
-            ul.height = MATCH;
-            ul.gravity = Gravity.TOP;
-        } else if (pageTopDp > 0) {
-            // tablet layout: UI strip sits at the top
-            ul.height = insetTop + px(uiHeightDp);
-            ul.gravity = Gravity.TOP;
-        } else {
-            // phone layout: UI strip sits at the bottom
-            ul.height = insetBottom + px(uiHeightDp);
-            ul.gravity = Gravity.BOTTOM;
-        }
-        ui.setLayoutParams(ul);
+        if (ul.height != MATCH) { ul.height = MATCH; ul.gravity = Gravity.TOP; ui.setLayoutParams(ul); }
         // keyboard open on a web page: the bottom bar steps aside
         ui.setVisibility(!uiFull && pageTopDp == 0 && imeBottom > 0 ? View.GONE : View.VISIBLE);
+    }
+
+    private boolean inUiStrip(float y) {
+        if (pageTopDp > 0) return y < insetTop + px(uiHeightDp);          // tablet: bar on top
+        return y > ui.getHeight() - insetBottom - px(uiHeightDp);          // phone: bar at the bottom
     }
 
     private void sendInsets() {

@@ -45,7 +45,8 @@ function springEasing(zeta, samples = 48) {
   }
   return `linear(${pts.join(', ')})`;
 }
-const SPRING = springEasing(0.52), SPRING_SUBTLE = springEasing(0.85); // extra bouncy
+// phones get a calmer spring: a small overshoot, then settle
+const SPRING = springEasing(window.innerWidth < 720 ? 0.7 : 0.52), SPRING_SUBTLE = springEasing(0.88);
 const springOk = CSS.supports('transition-timing-function', SPRING);
 let EASE = springOk ? SPRING : 'cubic-bezier(.34,1.56,.64,1)';
 let MOTION = 1;
@@ -143,7 +144,7 @@ function applyTheme() {
   set('--surface', t.surface); set('--surface-dim', hsl(...t.dimL)); set('--surface-container', t.c); set('--surface-container-high', t.ch);
   set('--surface-container-highest', t.chh); set('--on-surface', t.onSurface); set('--on-surface-variant', t.onSurfaceVariant);
   set('--outline', t.outline); set('--outline-variant', t.outlineVariant);
-  N.setSystemBars(!isDark, isDark ? hslHex(hs.h, 48, 29) : hslHex(hs.h, 92, (hs.h >= 35 && hs.h <= 75) ? 82 : 88)); // dock colour behind the status bar + page card
+  N.setSystemBars(!isDark, hslHex(...t.dimL)); // window colour behind the status bar + page card (like the Windows app)
   const next = settings.theme === 'rainbow' ? HUES[hueCursor % HUES.length] : hs;
   document.documentElement.style.setProperty('--next-c', tones(next.h, next.s).primary);
 }
