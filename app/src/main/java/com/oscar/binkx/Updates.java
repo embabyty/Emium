@@ -81,7 +81,7 @@ public final class Updates {
         WorkManager.getInstance(ctx).enqueueUniquePeriodicWork("binkx-updates", ExistingPeriodicWorkPolicy.KEEP, req);
     }
 
-    static void notify(Context ctx, String version) {
+    static void notifyUpdate(Context ctx, String version) {
         NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
         if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(new NotificationChannel("updates", "Binkx updates", NotificationManager.IMPORTANCE_DEFAULT));
         Intent open = new Intent(ctx, MainActivity.class).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
@@ -103,7 +103,7 @@ public final class Updates {
             String v = l.optString("version");
             android.content.SharedPreferences sp = ctx.getSharedPreferences("binkx", Context.MODE_PRIVATE);
             if (newer(v, current(ctx)) && !v.equals(sp.getString("notified", ""))) {
-                notify(ctx, v);
+                Updates.notifyUpdate(ctx, v);
                 sp.edit().putString("notified", v).apply();
             }
             return Result.success();
