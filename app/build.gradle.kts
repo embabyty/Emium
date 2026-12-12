@@ -11,26 +11,25 @@ android {
         applicationId = "com.oscar.binkx"
         minSdk = 26
         targetSdk = 35
-        versionCode = 6
-        versionName = "1.3.1"
+        // version lives in /VERSION (shared with Windows). code = major*10000 + minor*100 + patch
+        val v = rootProject.file("VERSION").readText().trim()
+        val (ma, mi, pa) = v.split(".").map { it.toInt() }
+        versionCode = ma * 10000 + mi * 100 + pa
+        versionName = v
     }
 
-    // One fixed key for every build (laptop or GitHub), so new versions always install as updates.
-    // Keep this repo PRIVATE: anyone with binkx.jks could sign apps as Binkx.
+    // Release key comes from GitHub secrets (never committed). Same key forever = every version installs as an update.
     signingConfigs {
         create("binkx") {
-            storeFile = file("binkx.jks")
-            storePassword = "binkxbrowse"
+            storeFile = file("release.jks")
+            storePassword = System.getenv("BINKX_KEY_PASSWORD") ?: ""
             keyAlias = "binkx"
-            keyPassword = "binkxbrowse"
+            keyPassword = System.getenv("BINKX_KEY_PASSWORD") ?: ""
         }
     }
     buildTypes {
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("binkx")
-        }
-        debug {
             signingConfig = signingConfigs.getByName("binkx")
         }
     }
@@ -47,6 +46,7 @@ android {
 dependencies {
     implementation("androidx.core:core:1.13.1")
     implementation("androidx.webkit:webkit:1.12.1")
+    implementation("androidx.work:work-runtime:2.9.1")
     // Sign in with Google
     implementation("androidx.credentials:credentials:1.3.0")
     implementation("androidx.credentials:credentials-play-services-auth:1.3.0")

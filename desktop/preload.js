@@ -1,0 +1,41 @@
+// Binkx Browse — safe bridge between the UI and the main process
+const { contextBridge, ipcRenderer } = require('electron');
+
+const on = (channel) => (cb) => ipcRenderer.on(channel, (_e, data) => cb(data));
+
+contextBridge.exposeInMainWorld('bloom', {
+  minimize: () => ipcRenderer.send('win:min'),
+  maximize: () => ipcRenderer.send('win:max'),
+  close: () => ipcRenderer.send('win:close'),
+  fullscreen: () => ipcRenderer.send('win:fullscreen'),
+  devtools: (id) => ipcRenderer.send('devtools', id),
+  openFile: (p) => ipcRenderer.send('dl:open', p),
+  showInFolder: (p) => ipcRenderer.send('dl:show', p),
+  clearData: () => ipcRenderer.invoke('clear-data'),
+  systemDark: () => ipcRenderer.invoke('theme:system-dark'),
+  suggest: (q) => ipcRenderer.invoke('suggest', q),
+  appInfo: () => ipcRenderer.invoke('app:info'),
+  setPrefs: (p) => ipcRenderer.send('prefs:set', p),
+  relaunch: () => ipcRenderer.send('app:relaunch'),
+  pickUpdate: () => ipcRenderer.invoke('update:pick'),
+  peekUpdate: (p) => ipcRenderer.invoke('update:peek', p),
+  installUpdate: (p) => ipcRenderer.invoke('update:install', p),
+  resetUpdate: () => ipcRenderer.invoke('update:reset'),
+  wipeGhost: () => ipcRenderer.invoke('ghost:wipe'),
+  googleSignIn: (cfg) => ipcRenderer.invoke('google:signin', cfg),
+  saveShared: (name, b64) => ipcRenderer.invoke('share:save', name, b64),
+  deviceName: () => ipcRenderer.invoke('device:name'),
+  onWinState: on('win:state'),
+  onOpenTab: on('tab:open'),
+  onSearch: on('tab:search'),
+  onShortcut: on('shortcut'),
+  onDownload: on('dl:update'),
+  onThemeChanged: on('theme:changed'),
+  onUpdateFound: on('update:found'),
+  onPopupBlocked: on('popup:blocked'),
+  ghCheck: () => ipcRenderer.invoke('gh:check'),
+  ghInstall: (url) => ipcRenderer.invoke('gh:install', url),
+  onGhState: on('gh:state'),
+  onGhFound: on('gh:found'),
+  onGhShow: on('gh:show')
+});

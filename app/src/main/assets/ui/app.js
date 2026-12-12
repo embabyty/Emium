@@ -338,7 +338,10 @@ window.fromNative = (ev, d) => {
     case 'open': { const target = resolveInput(d.url); if (target) createTab(target); break; }
     case 'back': handleBack(); break;
     case 'toast': notify({ title: d.title }); break;
-    case 'pause': saveSession(true); break;
+    case 'pause': saveSession(true); pausedAt = Date.now(); break;
+    case 'resume': if (pausedAt && Date.now() - pausedAt > 30 * 60e3) checkUpdate(true); break;
+    case 'update': onUpdateInfo(d); break;
+    case 'updateState': BinkxUpdate.state(d); break;
     case 'account': onAccount(d); break;
     case 'shareIn': onShareIn(d); break;
   }
@@ -362,9 +365,10 @@ function backAvailable() {
 /* =========================================================
    LAYOUT SYNC — tells Android how much screen the UI needs
    ========================================================= */
-const BAR_FULL = 64, BAR_MINI = 30, BAR_TABLET = 100;
+const BAR_FULL = 70, BAR_MINI = 34, BAR_TABLET = 100;
+const PAGE_BOTTOM = 0; // pages run right down to the gesture bar; the bar floats over them
 // the page floats as a rounded card: radius, side margin, top gap
-const pageCard = () => isTablet() ? { r: 22, side: 10, gap: 6 } : { r: 20, side: 4, gap: 4 };
+const pageCard = () => isTablet() ? { r: 22, side: 10, gap: 6 } : { r: 18, side: 0, gap: 0 };
 function applyPageStyle() { const c = pageCard(); if (N.setPageStyle) N.setPageStyle(c.r, c.side, c.gap); }
 let barCollapsed = false;
 let lastUi = '';
@@ -389,7 +393,7 @@ function syncUi() {
   const key = [full, barH + notifH, tablet].join();
   if (key !== lastUi) {
     lastUi = key;
-    N.setUi(full, Math.ceil(barH + notifH), tablet ? BAR_TABLET : 0, tablet ? 0 : BAR_MINI);
+    N.setUi(full, Math.ceil(barH + notifH), tablet ? BAR_TABLET : 0, tablet ? 0 : PAGE_BOTTOM);
   }
   const shown = visible ? tab.id : -1;
   if (shown !== lastShown) { lastShown = shown; N.showTab(shown); }
@@ -449,7 +453,13 @@ function renderBar() {
   const label = barLabel(tab);
   // phone pill
   const face = $('#pillFace');
-  face.innerHTML = faceHtml(tab) + `<button class="pill-reload" aria-label="${tab && tab.loading ? 'Stop' : 'Reload'}" ${tab && tab.url ? '' : 'hidden'}><svg><use href="#i-${tab && tab.loading ? 'close' : 'reload'}"/></svg></button>`;
+  face.innerHTML = faceHtml(tab);
+  // reload stays the same element so it can animate (spin on tap, morph into stop while loading)
+  document.querySelectorAll('.pill-reload').forEach((rl) => {
+    if (!rl.classList.contains('t-reload')) rl.hidden = !(tab && tab.url);
+    rl.classList.toggle('loading', !!(tab && tab.loading));
+    rl.setAttribute('aria-label', tab && tab.loading ? 'Stop' : 'Reload');
+  });
   // tablet
   document.querySelectorAll('.t-omni').forEach((o) => { o.innerHTML = faceHtml(tab); });
   // collapsed mini label
@@ -461,17 +471,24 @@ function renderBar() {
   document.querySelectorAll('[data-act=back]').forEach((b) => { b.disabled = !(tab && tab.canBack); });
   document.querySelectorAll('[data-act=fwd]').forEach((b) => { b.disabled = !(tab && tab.canFwd); });
   document.querySelectorAll('[data-act=claude]').forEach((b) => { b.hidden = !settings.showClaude || !!(tab && tab.ghost); });
-  const tr = $('.t-reload');
-  if (tr) tr.innerHTML = `<svg><use href="#i-${tab && tab.loading ? 'close' : 'reload'}"/></svg>`;
   renderProgress();
 }
+// Material 3 Expressive wavy progress: the wave travels while loading and fills as the page loads,
+// then flattens out and fades when done
 function renderProgress() {
   const tab = activeTab();
   const on = !!(tab && tab.url && tab.loading);
   document.querySelectorAll('.pill-progress, .t-progress').forEach((p) => {
+    const was = p.classList.contains('on');
     p.classList.toggle('on', on);
-    p.firstElementChild.style.width = (on ? Math.max(8, tab.progress) : 100) + '%';
+    p.style.setProperty('--p', (on ? Math.max(6, tab.progress || 0) : 100) / 100);
+    if (was && !on) { p.classList.add('done'); clearTimeout(p._t); p._t = setTimeout(() => p.classList.remove('done'), 600); }
   });
+}
+function spinReload(btn) {
+  if (!btn || !MOTION) return;
+  btn.querySelector('.ic-reload, svg').animate([{ transform: 'rotate(0)' }, { transform: 'rotate(360deg)' }], { duration: dur(650), easing: EASE });
+  btn.animate([{ transform: 'scale(1)' }, { transform: 'scale(.82)', offset: 0.25 }, { transform: 'scale(1)' }], { duration: dur(420), easing: 'ease-out' });
 }
 function renderStrip() {
   if (!isTablet()) return;
@@ -511,14 +528,14 @@ $('#bar').addEventListener('click', (e) => {
     switch (b.dataset.act) {
       case 'back': if (t) N.goBack(t.id); break;
       case 'fwd': if (t) N.goForward(t.id); break;
-      case 'reload': if (t && t.url) t.loading ? N.stop(t.id) : N.reload(t.id); break;
+      case 'reload': if (t && t.url) { if (t.loading) N.stop(t.id); else { spinReload(b); N.reload(t.id); } } break;
       case 'claude': openClaude(); break;
       case 'tabs': haptic('tick'); openSwitcher(); break;
       case 'menu': openSheet(); break;
     }
     return;
   }
-  if (e.target.closest('.pill-reload')) { const t = activeTab(); if (t && t.url) t.loading ? N.stop(t.id) : N.reload(t.id); return; }
+  if (e.target.closest('.pill-reload')) { const t = activeTab(); if (t && t.url) { if (t.loading) N.stop(t.id); else { spinReload(e.target.closest('.pill-reload')); haptic('tap'); N.reload(t.id); } } return; }
   if (e.target.closest('#mini')) { expandBar(); return; }
   if (e.target.closest('.t-omni')) openSearch();
 });
@@ -679,7 +696,7 @@ async function openSearch() {
   inp.value = tab && tab.url && tab.url !== 'about:blank' ? tab.url : '';
   inp.placeholder = tab && tab.ghost ? 'Search privately' : 'Search or type a web address';
   $('#searchClear').hidden = !inp.value;
-  lastSuggKeys = new Set();
+  $('#suggestions').innerHTML = '';
   buildSuggestions('');
   inp.focus();
   inp.select();
@@ -744,17 +761,11 @@ function onSuggest(d) {
   const extra = (d.list || []).filter((s) => s.toLowerCase() !== q).slice(0, 6).map((s) => ({ kind: 'search', main: s, go: s }));
   paintSuggestions([...localSugg, ...extra]);
 }
-let lastSuggKeys = new Set();
 function paintSuggestions(items) {
-  const box = $('#suggestions');
-  box.innerHTML = '';
-  const keys = new Set();
-  let fresh = 0;
-  items.forEach((s, i) => {
-    const key = s.kind + '|' + s.go;
-    keys.add(key);
+  const typed = $('#searchInput').value.trim();
+  reconcileList($('#suggestions'), items, (s) => s.kind + '|' + s.go, (s) => {
     const b = document.createElement('div');
-    b.className = 'sugg' + (i === 0 && (s.kind === 'search' || s.kind === 'url') && $('#searchInput').value.trim() ? ' top' : '');
+    b.className = 'sugg';
     b.setAttribute('role', 'button');
     const icon = s.kind === 'search' ? '<svg><use href="#i-search"/></svg>'
       : s.kind === 'bookmark' ? '<svg style="color:#f4b400"><use href="#i-star"/></svg>'
@@ -766,14 +777,8 @@ function paintSuggestions(items) {
       haptic('tap');
       navigate(s.go);
     });
-    box.appendChild(b);
-    // only new suggestions pop in (springy, staggered up from the field) — the rest stay put while you type
-    if (MOTION && !lastSuggKeys.has(key)) {
-      b.animate([{ transform: 'translateY(22px) scale(.92)', opacity: 0 }, { transform: 'none', opacity: 1 }],
-        { duration: dur(460), delay: dur(Math.min(fresh++, 8) * 32), easing: EASE, fill: 'backwards' });
-    }
-  });
-  lastSuggKeys = keys;
+    return b;
+  }, (el, s, i) => el.classList.toggle('top', i === 0 && !!typed && (s.kind === 'search' || s.kind === 'url')), { reverse: true });
 }
 
 /* =========================================================
@@ -795,7 +800,7 @@ function pageRect() {
   const sb = parseFloat(cs.getPropertyValue('--sb')) || 0;
   const c = pageCard();
   const top = (isTablet() ? st + BAR_TABLET : st) + c.gap;
-  const bottom = window.innerHeight - (isTablet() ? sb : sb + BAR_MINI);
+  const bottom = window.innerHeight - (isTablet() ? sb : sb + PAGE_BOTTOM);
   return { left: c.side, top, width: window.innerWidth - c.side * 2, height: Math.max(100, bottom - top) };
 }
 function setZoomer(tab) {
@@ -1614,6 +1619,22 @@ function applyMode() {
   pushPrefs();
 }
 
+/* ---------------- updates ---------------- */
+let pausedAt = 0, updateForce = false;
+BinkxUpdate.init({
+  wordmark: () => wordmarkHtml(true),
+  install: (i) => N.installUpdate(i.apk),
+  manual: (i) => createTab('https://github.com/oscarowkr/Binkx-Browser/releases/latest'),
+  installingText: 'Opening the installer…'
+});
+function checkUpdate(force) { if (!N.checkUpdate) return; updateForce = force; N.checkUpdate(); }
+function onUpdateInfo(d) {
+  if (!d || !d.newer) return;
+  if (updateForce || BinkxUpdate.showing) return BinkxUpdate.show(d); // opened the app with an old version: update first
+  notify({ title: `Binkx ${d.version} is here`, sub: 'Update in one tap — your tabs stay put', icon: 'download', action: 'Update', onAction: () => BinkxUpdate.show(d), timeout: 15000 });
+}
+setInterval(() => checkUpdate(false), 4 * 3600e3);
+
 (function start() {
   applyMotion(settings.motion);
   isDark = settings.mode === 'dark' || (settings.mode === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
@@ -1638,4 +1659,5 @@ function applyMode() {
   N.ready();
   startShare();
   if (store.get('onboarded', 0) < ONBOARD_VERSION) showOnboarding();
+  checkUpdate(true);
 })();

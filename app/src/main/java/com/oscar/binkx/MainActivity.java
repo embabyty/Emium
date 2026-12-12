@@ -128,7 +128,8 @@ public class MainActivity extends Activity {
 
     private volatile boolean adblock = false;
     private boolean desktopMode = false;
-    private boolean pageDark = false;   // pages follow Binkx dark mode
+    private boolean pageDark = false;
+    private String pendingUpdateUrl = null;   // pages follow Binkx dark mode
     private int textZoom = 100;         // page text size (%), ignores the system font scale
     private String mobileUA, desktopUA;
 
@@ -186,6 +187,9 @@ public class MainActivity extends Activity {
         setupUi();
         root.addView(ui, new FrameLayout.LayoutParams(MATCH, MATCH));
         setContentView(root);
+        Updates.schedule(this);
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+            requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 9);
 
         ViewCompat.setOnApplyWindowInsetsListener(root, (v, insets) -> {
             Insets sys = insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
@@ -228,6 +232,19 @@ public class MainActivity extends Activity {
         super.onPause();
         CookieManager.getInstance().flush();
         send("pause", new JSONObject());
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        // back from "allow installs from Binkx": carry straight on with the update
+        if (pendingUpdateUrl != null && (Build.VERSION.SDK_INT < 26 || getPackageManager().canRequestPackageInstalls())) {
+            String u = pendingUpdateUrl; pendingUpdateUrl = null;
+            downloadUpdate(u);
+        } else if (pendingUpdateUrl != null) {
+            send("updateState", obj("state", "needsPermission"));
+        }
+        if (uiReady) send("resume", new JSONObject());
     }
 
     @Override
@@ -442,6 +459,46 @@ public class MainActivity extends Activity {
     }
 
     /** Everything the UI can ask Android to do. Called on a background thread, so we hop to the main thread. */
+    // ---- updates: download the APK with progress, then hand it to Android's installer ----
+    private void downloadUpdate(String url) {
+        if (Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
+            // one-time: Android needs "allow from this source" for Binkx before it can install updates
+            pendingUpdateUrl = url;
+            send("updateState", obj("state", "permission"));
+            startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName())));
+            return;
+        }
+        send("updateState", obj("state", "downloading", "p", 0));
+        new Thread(() -> {
+            try {
+                java.io.File dir = new java.io.File(getCacheDir(), "updates");
+                dir.mkdirs();
+                java.io.File f = new java.io.File(dir, "Binkx.apk");
+                HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+                c.setInstanceFollowRedirects(true);
+                c.setConnectTimeout(15000); c.setReadTimeout(30000);
+                long total = c.getContentLengthLong(), done = 0; int last = -1;
+                try (InputStream in = c.getInputStream(); java.io.FileOutputStream out = new java.io.FileOutputStream(f)) {
+                    byte[] buf = new byte[65536]; int n;
+                    while ((n = in.read(buf)) > 0) {
+                        out.write(buf, 0, n); done += n;
+                        int p = total > 0 ? (int) (done * 100 / total) : 0;
+                        if (p != last) { last = p; int pp = p; main.post(() -> send("updateState", obj("state", "downloading", "p", pp))); }
+                    }
+                }
+                main.post(() -> {
+                    send("updateState", obj("state", "installing"));
+                    Uri u = androidx.core.content.FileProvider.getUriForFile(this, "com.oscar.binkx.files", f);
+                    Intent i = new Intent(Intent.ACTION_VIEW).setDataAndType(u, "application/vnd.android.package-archive")
+                            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                    startActivity(i);
+                });
+            } catch (Exception e) {
+                main.post(() -> send("updateState", obj("state", "failed", "error", String.valueOf(e.getMessage()))));
+            }
+        }).start();
+    }
+
     private class Bridge {
         @JavascriptInterface public void ready() {
             main.post(() -> {
@@ -452,6 +509,21 @@ public class MainActivity extends Activity {
                 if (pendingShare != null) { send("shareIn", pendingShare); pendingShare = null; }
             });
         }
+        /** -> event "update" {current, version, apk, notes, newer} (or {offline:true}) */
+        @JavascriptInterface public void checkUpdate() {
+            new Thread(() -> {
+                JSONObject l = Updates.latest();
+                String cur = Updates.current(MainActivity.this);
+                try {
+                    if (l == null) l = obj("offline", true);
+                    else l.put("newer", Updates.newer(l.optString("version"), cur));
+                    l.put("current", cur);
+                } catch (Exception ignored) { }
+                JSONObject out = l;
+                main.post(() -> send("update", out));
+            }).start();
+        }
+        @JavascriptInterface public void installUpdate(String url) { main.post(() -> downloadUpdate(url)); }
         @JavascriptInterface public String version() {
             try {
                 PackageInfo p = getPackageManager().getPackageInfo(getPackageName(), 0);

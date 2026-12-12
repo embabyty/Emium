@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
   <title>Binkx</title>
   <link rel="stylesheet" href="style.css" />
+<link rel="stylesheet" href="updates.css">
 </head>
 <body>
 <div id="app">
@@ -51,19 +52,18 @@
 
     <!-- phone -->
     <div class="p-wrap">
-      <button class="icon-btn p-back" data-act="back" aria-label="Back"><svg><use href="#i-back"/></svg></button>
-      <div id="pill" class="pill" role="button" aria-label="Address bar — swipe to switch tabs">
-        <div class="pill-peek left" id="peekL"></div>
-        <div class="pill-face" id="pillFace">
-          <span class="omni-icon"><svg><use href="#i-search"/></svg></span>
-          <span class="omni-text">Search or type a web address</span>
-          <button class="pill-reload" aria-label="Reload"><svg><use href="#i-reload"/></svg></button>
+      <div class="nav-island">
+        <button class="icon-btn p-back" data-act="back" aria-label="Back"><svg><use href="#i-back"/></svg></button>
+        <div id="pill" class="pill" role="button" aria-label="Address bar — swipe to switch tabs">
+          <div class="pill-peek left" id="peekL"></div>
+          <div class="pill-face" id="pillFace"></div>
+          <div class="pill-peek right" id="peekR"></div>
+          <button class="pill-reload" aria-label="Reload"><svg class="ic-reload"><use href="#i-reload"/></svg><svg class="ic-stop"><use href="#i-close"/></svg></button>
+          <div class="pill-progress"><svg class="wave" preserveAspectRatio="none" viewBox="0 0 120 8"><path d="M0 4 Q 7.5 0 15 4 T 30 4 T 45 4 T 60 4 T 75 4 T 90 4 T 105 4 T 120 4"/></svg></div>
         </div>
-        <div class="pill-peek right" id="peekR"></div>
-        <div class="pill-progress"><i></i></div>
       </div>
-      <div class="p-tools">
-        <button class="icon-btn claude-mini" data-act="claude" aria-label="Open Claude"><svg><use href="#i-spark"/></svg></button>
+      <div class="tools-island">
+        <button class="icon-btn claude-mini" data-act="claude" aria-label="Open AI"><svg><use href="#i-spark"/></svg></button>
         <button class="tabs-btn" data-act="tabs" aria-label="Tabs"><span class="tab-count">1</span></button>
         <button class="icon-btn" data-act="menu" aria-label="Menu"><svg><use href="#i-more"/></svg></button>
       </div>
@@ -74,14 +74,14 @@
     <div class="t-row">
       <button class="icon-btn" data-act="back" aria-label="Back"><svg><use href="#i-back"/></svg></button>
       <button class="icon-btn" data-act="fwd" aria-label="Forward"><svg><use href="#i-forward"/></svg></button>
-      <button class="icon-btn t-reload" data-act="reload" aria-label="Reload"><svg><use href="#i-reload"/></svg></button>
+      <button class="icon-btn t-reload pill-reload" data-act="reload" aria-label="Reload"><svg class="ic-reload"><use href="#i-reload"/></svg><svg class="ic-stop"><use href="#i-close"/></svg></button>
       <button class="omni t-omni" aria-label="Address bar">
         <span class="omni-icon"><svg><use href="#i-search"/></svg></span>
         <span class="omni-text">Search or type a web address</span>
       </button>
       <button class="claude-btn" data-act="claude" aria-label="Open Claude"><svg><use href="#i-spark"/></svg><span>Claude</span></button>
       <button class="icon-btn" data-act="menu" aria-label="Menu"><svg><use href="#i-more"/></svg></button>
-      <div class="t-progress"><i></i></div>
+      <div class="t-progress"><svg class="wave" preserveAspectRatio="none" viewBox="0 0 120 8"><path d="M0 4 Q 7.5 0 15 4 T 30 4 T 45 4 T 60 4 T 75 4 T 90 4 T 105 4 T 120 4"/></svg></div>
     </div>
   </nav>
 
@@ -191,6 +191,8 @@
 
 <script src="logo-data.js"></script>
 <script src="share.js"></script>
+<script src="reconcile.js"></script>
+<script src="updates.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
