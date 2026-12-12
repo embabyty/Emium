@@ -645,7 +645,7 @@ body { font-size: 15.5px; }
 #search .sugg.top .s-sub, #search .sugg.top .s-fill { color: var(--on-surface-variant); }
 
 /* =========================================================
-   v1.4 — floating two-island bar (Oscar's sketch), full-height pages,
+   v1.4 — floating two-island bar (OWKR sketch), full-height pages,
    M3 Expressive wavy progress + reload morph
    ========================================================= */
 @font-face { font-family: "Binkx Sans"; src: url(fonts/brand-latin-ext.woff2) format("woff2"); font-weight: 100 1000; font-display: swap; unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }

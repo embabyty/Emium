@@ -4,7 +4,7 @@
   "version": "1.3.0",
   "description": "Binkx Browse \u2014 a colourful, expressive web browser",
   "main": "loader.js",
-  "author": "Oscar",
+  "author": "OWKR",
   "license": "MIT",
   "scripts": {
     "start": "electron .",
