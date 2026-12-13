@@ -36,6 +36,7 @@ contextBridge.exposeInMainWorld('bloom', {
   clipRead: () => ipcRenderer.invoke('clip:read'),
   clipWrite: (t) => ipcRenderer.invoke('clip:write', t),
   onFileOpen: on('file:open'),
+  googleMigrate: (c) => ipcRenderer.invoke('google:migrate', c),
   factoryReset: () => ipcRenderer.invoke('factory-reset'),
   linkOpen: (n) => ipcRenderer.invoke('link:open', n),
   linkWrite: (id, d) => ipcRenderer.invoke('link:write', id, d),

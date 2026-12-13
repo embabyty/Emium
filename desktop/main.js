@@ -330,7 +330,20 @@ ipcMain.handle('device:name', () => {
 });
 
 // Google sign-in: opens Google in your normal browser (Google requires that), with PKCE + a one-time local callback
-ipcMain.handle('google:signin', async (_e, { clientId, clientSecret }) => {
+// Google sign-in for everyone: Binkx's own "Desktop app" OAuth client (for installed apps Google treats this secret as public).
+const GOOGLE_DESKTOP = { id: '', secret: '' };
+const googleFile = () => path.join(app.getPath('userData'), 'google-client.json');
+function googleClient() {
+  if (GOOGLE_DESKTOP.id) return GOOGLE_DESKTOP;
+  try { const j = JSON.parse(fs.readFileSync(googleFile(), 'utf8')); if (j.id && j.secret) return j; } catch (e) {}
+  return null;
+}
+// older builds kept the client in Settings — move it out so the Settings page stays clean (and it survives a factory reset)
+ipcMain.handle('google:migrate', (_e, c) => { if (c && c.id && c.secret && !googleClient()) fs.writeFileSync(googleFile(), JSON.stringify(c)); return !!googleClient(); });
+ipcMain.handle('google:signin', async (_e, _ignored) => {
+  const gc = googleClient();
+  if (!gc) return { ok: false, reason: 'Google sign-in is coming in the next update' };
+  const clientId = gc.id, clientSecret = gc.secret;
   const b64u = (buf) => buf.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   const verifier = b64u(crypto.randomBytes(32));
   const challenge = b64u(crypto.createHash('sha256').update(verifier).digest());

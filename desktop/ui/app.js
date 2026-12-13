@@ -239,8 +239,6 @@ const ENGINES = {
 };
 const settings = Object.assign({
   name: '',
-  googleClientId: '',
-  googleClientSecret: '',
   theme: 'rainbow',
   mode: 'system',
   engine: 'google',
@@ -1431,11 +1429,6 @@ function renderSettings(body) {
     ? `<div class="about"><img src="${esc(account.picture || '')}" alt="" referrerpolicy="no-referrer" style="border-radius:50%"><div><b>${esc(account.name)}</b><br><span>${esc(account.email || '')}</span></div></div>
        <div class="btn-row"><button class="btn tonal" data-a="out">Sign out</button></div>`
     : `<div class="btn-row"><button class="btn filled" data-a="in">Sign in with Google</button></div>`);
-  ac.insertAdjacentHTML('beforeend', `<details class="g-setup" ${settings.googleClientId ? '' : 'open'}><summary>Google sign-in setup</summary>
-    <p>Paste the <b>Desktop app</b> OAuth client from your Google Cloud project (see the setup guide that came with Binkx).</p>
-    <input class="set-input" data-k="googleClientId" placeholder="Client ID (…apps.googleusercontent.com)" value="${esc(settings.googleClientId)}">
-    <input class="set-input" data-k="googleClientSecret" placeholder="Client secret" value="${esc(settings.googleClientSecret)}" type="password"></details>`);
-  ac.querySelectorAll('[data-k]').forEach((inp) => inp.addEventListener('input', () => { settings[inp.dataset.k] = inp.value.trim(); saveSettings(); }));
   const ain = ac.querySelector('[data-a=in]'); if (ain) ain.onclick = signIn;
   const aout = ac.querySelector('[data-a=out]'); if (aout) aout.onclick = () => { signOut(); renderTray(); };
 
@@ -2075,12 +2068,8 @@ function pushInbox(item) {
 }
 
 async function signIn() {
-  if (!settings.googleClientId || !settings.googleClientSecret) {
-    notify({ title: 'Google sign-in isn’t set up yet', sub: 'Add your Google client ID in Settings → Account', icon: 'person', action: 'Open', onAction: () => openTray('settings') });
-    return;
-  }
   notify({ title: 'Continue in your browser', sub: 'Pick your Google account, then come back', icon: 'person', timeout: 6000 });
-  const r = await api.googleSignIn({ clientId: settings.googleClientId, clientSecret: settings.googleClientSecret });
+  const r = await api.googleSignIn({});
   if (!r || !r.ok) { notify({ title: 'Sign-in didn’t finish', sub: (r && r.reason) || '', icon: 'warn' }); return; }
   const p = parseIdToken(r.idToken);
   if (!p) return;
@@ -2294,3 +2283,12 @@ BinkxToast.init({ platform: 'windows' });
 notify = (o) => BinkxToast.show(o);
 toast = (msg, actionLabel, action) => BinkxToast.show({ title: msg, action: actionLabel || '', onAction: action, icon: 'info' });
 $('#omnibox').appendChild($('#loadbar')); // loading wave lives inside the address bar now (like Android)
+
+// move any sign-in setup from older builds out of Settings (then forget it here)
+(async () => {
+  try {
+    const old = store.get('settings', {});
+    if (old.googleClientId && old.googleClientSecret && api.googleMigrate) await api.googleMigrate({ id: old.googleClientId, secret: old.googleClientSecret });
+    delete settings.googleClientId; delete settings.googleClientSecret; saveSettings();
+  } catch (e) {}
+})();
