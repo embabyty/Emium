@@ -1,3 +1,4 @@
 **Android:** tap **Binkx.apk** · **Windows:** tap **Binkx-Setup.exe**
 
-- Windows: home page search only glows while you're typing in it
+- Windows: one-click updates fixed again, with a small "Updating Binkx Browse…" window while it installs
+- (if you're stuck on 1.6.4, install this one with Binkx-Setup.exe once — sorry!)

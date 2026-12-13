@@ -12,3 +12,14 @@
   !define MUI_FINISHPAGE_RUN_TEXT "Launch Binkx Browse"
   !insertmacro MUI_PAGE_FINISH
 !macroend
+
+; Silent updates from inside Binkx: show a small "Updating Binkx" window so people know it's working
+!macro customInit
+  IfSilent 0 +2
+    Banner::show /set 76 "Updating Binkx Browse..." "This only takes a few seconds - Binkx will reopen by itself."
+!macroend
+
+!macro customInstall
+  IfSilent 0 +2
+    Banner::destroy
+!macroend

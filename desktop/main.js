@@ -384,31 +384,6 @@ ipcMain.handle('update:install', (_e, zipPath) => {
   catch (err) { log('Update failed:', err.stack); return { ok: false, reason: err.message }; }
 });
 // ---- GitHub releases: update alerts + one-click silent install ----
-// small reassuring window shown by Windows itself while Binkx is closed and being replaced
-const UPDATING_WINDOW_PS1 = String.raw`param([string]$Installer)
-Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-[System.Windows.Forms.Application]::EnableVisualStyles()
-$f = New-Object System.Windows.Forms.Form
-$f.FormBorderStyle = 'None'; $f.StartPosition = 'CenterScreen'; $f.TopMost = $true; $f.ShowInTaskbar = $true
-$f.Size = New-Object System.Drawing.Size(380, 150); $f.BackColor = [System.Drawing.Color]::FromArgb(28, 27, 34); $f.Text = 'Updating Binkx'
-$path = New-Object System.Drawing.Drawing2D.GraphicsPath; $r = 28
-$path.AddArc(0, 0, $r, $r, 180, 90); $path.AddArc(380 - $r, 0, $r, $r, 270, 90); $path.AddArc(380 - $r, 150 - $r, $r, $r, 0, 90); $path.AddArc(0, 150 - $r, $r, $r, 90, 90); $path.CloseFigure()
-$f.Region = New-Object System.Drawing.Region($path)
-$logo = New-Object System.Windows.Forms.Label; $logo.Location = New-Object System.Drawing.Point(28, 22); $logo.AutoSize = $true
-$logo.Font = New-Object System.Drawing.Font('Segoe UI Variable Display', 20, [System.Drawing.FontStyle]::Bold); $logo.Text = 'Binkx'; $logo.ForeColor = [System.Drawing.Color]::FromArgb(138, 180, 248)
-$t = New-Object System.Windows.Forms.Label; $t.Location = New-Object System.Drawing.Point(30, 66); $t.AutoSize = $true
-$t.Font = New-Object System.Drawing.Font('Segoe UI', 11); $t.ForeColor = [System.Drawing.Color]::FromArgb(232, 230, 240); $t.Text = 'Updating Binkx... this only takes a few seconds'
-$p = New-Object System.Windows.Forms.ProgressBar; $p.Location = New-Object System.Drawing.Point(30, 104); $p.Size = New-Object System.Drawing.Size(320, 8); $p.Style = 'Marquee'; $p.MarqueeAnimationSpeed = 25
-$f.Controls.AddRange(@($logo, $t, $p))
-$f.Add_Shown({
-  $f.Activate()
-  $script:proc = Start-Process -FilePath $Installer -ArgumentList '/S', '--force-run' -PassThru
-  $timer = New-Object System.Windows.Forms.Timer; $timer.Interval = 400
-  $timer.Add_Tick({ if ($script:proc.HasExited) { $timer.Stop(); $t.Text = 'All done! Opening Binkx...'; $p.Style = 'Continuous'; $p.Value = 100; Start-Sleep -Milliseconds 900; $f.Close() } })
-  $timer.Start()
-})
-[System.Windows.Forms.Application]::Run($f)
-`;
 const GH_LATEST = 'https://api.github.com/repos/oscarowkr/Binkx-Browser/releases/latest';
 const newerThan = (a, b) => {
   const x = String(a).split('.').map((n) => parseInt(n, 10) || 0), y = String(b).split('.').map((n) => parseInt(n, 10) || 0);
@@ -466,15 +441,8 @@ ipcMain.handle('gh:install', async (_e, url) => {
     await new Promise((res) => out.end(res));
     send('gh:state', { state: 'installing' });
     // silent install over the top (keeps the install folder + all data), then reopen Binkx.
-    // A little "Updating Binkx…" window stays up while the old version is swapped for the new one.
-    const ps1 = path.join(os.tmpdir(), 'binkx-updating.ps1');
-    fs.writeFileSync(ps1, UPDATING_WINDOW_PS1);
-    try {
-      require('child_process').spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', ps1, '-Installer', file],
-        { detached: true, stdio: 'ignore', windowsHide: true }).unref();
-    } catch (e) {
-      require('child_process').spawn(file, ['/S', '--force-run'], { detached: true, stdio: 'ignore' }).unref();
-    }
+    // The installer itself shows a small "Updating Binkx…" window while it works (build/installer.nsh).
+    require('child_process').spawn(file, ['/S', '--force-run'], { detached: true, stdio: 'ignore' }).unref();
     setTimeout(() => app.quit(), 600);
     return true;
   } catch (e) {
