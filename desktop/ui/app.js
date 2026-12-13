@@ -2074,8 +2074,9 @@ function pushInbox(item) {
 }
 
 async function signIn() {
-  notify({ title: 'Continue in your browser', sub: 'Pick your Google account, then come back', icon: 'person', timeout: 6000 });
+  const wait = notify({ title: 'Continue in your browser', sub: 'Pick your Google account, then come back', icon: 'person', timeout: 0 });
   const r = await api.googleSignIn({});
+  if (wait && wait.dismiss) wait.dismiss();
   if (!r || !r.ok) { notify({ title: 'Sign-in didn’t finish', sub: (r && r.reason) || '', icon: 'warn' }); return; }
   const p = parseIdToken(r.idToken);
   if (!p) return;

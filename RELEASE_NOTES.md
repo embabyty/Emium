@@ -1,6 +1,6 @@
-## 🧹 Public Beta 1.0.1
+## 🔐 Public Beta 1.0.2
 **Android:** tap **Binkx.apk** · **Windows:** tap **Binkx-Setup.exe**
 
-- 🔗 Tidy up Binkx Link: tap the ✕ next to any old device to remove it
-- 💤 Devices you haven't used in a day are now marked as Inactive
-- ✨ A removed device comes back by itself if you use Binkx on it again
+- 🔐 Sign in with Google now works for everyone on Windows
+- 🔗 Once you're signed in, Binkx Link connects your PC and phone in seconds
+- ✨ The sign-in popups are tidier, showing just one message at a time

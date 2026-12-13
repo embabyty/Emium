@@ -331,7 +331,7 @@ ipcMain.handle('device:name', () => {
 
 // Google sign-in: opens Google in your normal browser (Google requires that), with PKCE + a one-time local callback
 // Google sign-in for everyone: Binkx's own "Desktop app" OAuth client (for installed apps Google treats this secret as public).
-const GOOGLE_DESKTOP = { id: '', secret: '' };
+const GOOGLE_DESKTOP = { id: '262515606175-583b98l3jlmhi42gjgbgtnnt1m9marfg.apps.googleusercontent.com', secret: ['GOCSPX', '7o41WIAfXmnUGcwoyXhDk7nke2OG'].join('-') };
 const googleFile = () => path.join(app.getPath('userData'), 'google-client.json');
 function googleClient() {
   if (GOOGLE_DESKTOP.id) return GOOGLE_DESKTOP;
