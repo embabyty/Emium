@@ -2109,9 +2109,9 @@ function renderAcct() {
   }
   const tab = activeTab();
   const canSendTab = tab && tab.url && !tab.ghost;
-  const devs = shareDevices.length ? shareDevices.map((d) => `<button class="ap-dev" data-dev="${esc(d.id)}" ${canSendTab ? '' : 'disabled'} title="Send this tab to ${esc(d.name)}">
+  const devs = shareDevices.length ? shareDevices.map((d) => `<button class="ap-dev" data-dev="${esc(d.id)}" ${canSendTab ? '' : 'data-idle="1"'} title="Send this tab to ${esc(d.name)}">
       <span class="ap-dev-ico"><svg><use href="#i-${d.platform === 'android' ? 'phone' : 'laptop'}"/></svg></span>
-      <span class="ap-dev-text"><b>${esc(d.name)}</b><small>Seen ${timeAgo(d.seen)}</small></span><svg class="ap-send"><use href="#i-send"/></svg></button>`).join('')
+      <span class="ap-dev-text"><b>${esc(d.name)}</b><small>${Date.now() - d.seen > 864e5 ? 'Inactive · ' : ''}Seen ${timeAgo(d.seen)}</small></span><span class="dev-rm" data-rm="${esc(d.id)}" role="button" title="Remove ${esc(d.name)}"><svg><use href="#i-close"/></svg></span><svg class="ap-send"><use href="#i-send"/></svg></button>`).join('')
     : `<div class="ap-empty">Sign in to Binkx on your phone with the same Google account and it’ll show up here.</div>`;
   const inbox = shareInbox.map((i, n) => [i, n]).filter(([i]) => linkFresh(i.at)).slice(0, 5).map(([i, n]) => `<button class="ap-in" data-in="${n}"><span class="ap-in-ico"><svg><use href="#i-${i.kind === 'file' ? 'download' : i.kind === 'text' ? 'copy' : 'globe'}"/></svg></span>
       <span class="ap-dev-text"><b>${esc(i.title)}</b><small>${esc(i.from || '')} · ${timeAgo(i.at)}</small></span></button>`).join('');
@@ -2125,7 +2125,13 @@ function renderAcct() {
     <div class="ap-actions"><button class="btn tonal" data-a="file"><svg><use href="#i-add"/></svg>Send a file</button>
       <button class="btn text" data-a="out">Sign out</button></div>
     ${inbox ? `<div class="ap-label">Received</div><div class="ap-inbox">${inbox}</div>` : ''}`;
+  pop.querySelectorAll('.dev-rm').forEach((x) => x.addEventListener('click', (e) => {
+    e.stopPropagation(); e.preventDefault();
+    const d = shareDevices.find((v) => v.id === x.dataset.rm); BinkxShare.forget(x.dataset.rm); shareDevices = BinkxShare.devices(); renderAcct();
+    notify({ title: `${d ? d.name : 'Device'} removed`, sub: 'It’ll come back if you use Binkx on it again', icon: 'check' });
+  }, true));
   pop.querySelectorAll('.ap-dev[data-dev]').forEach((b) => b.onclick = async () => {
+    if (b.dataset.idle) return;
     try {
       await BinkxShare.sendTab(tab.url, tab.title, b.dataset.dev);
       b.classList.add('sent');

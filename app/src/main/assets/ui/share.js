@@ -10,6 +10,7 @@ window.BinkxShare = (() => {
   const enc = new TextEncoder(), dec = new TextDecoder();
   let topic = null, key = null, es = null, me = null, opts = null, helloTimer = null, retry = 0;
   const devices = new Map(); // deviceId -> { id, name, platform, seen }
+  let removed = {}; try { removed = JSON.parse(localStorage.getItem('binkx:link-removed') || '{}'); } catch (e) {}
   const seenIds = new Set(JSON.parse(localStorage.getItem('binkx:share-seen') || '[]'));
   const startedAt = Math.floor(Date.now() / 1000);
 
@@ -61,6 +62,7 @@ window.BinkxShare = (() => {
     let data;
     try { data = await openJson(msg.message); } catch { return; } // not ours / tampered
     if (!data || data.from === me.id) return;
+    if (removed[data.from] && msg.time * 1000 <= removed[data.from]) return; // removed device — only comes back if it's used again
     devices.set(data.from, { id: data.from, name: data.fromName, platform: data.platform, seen: msg.time * 1000 });
     opts.onDevices && opts.onDevices(list());
     if (data.type === 'hello') return;
@@ -195,6 +197,12 @@ window.BinkxShare = (() => {
     },
     get ready() { return !!topic; },
     devices: list,
+    /** forget an old device; it only reappears if it's opened and signed in again */
+    forget(id) {
+      removed[id] = Date.now(); devices.delete(id);
+      try { localStorage.setItem('binkx:link-removed', JSON.stringify(removed)); } catch (e) {}
+      opts.onDevices && opts.onDevices(list());
+    },
     sendTab(url, title, to = 'all') { return publish({ type: 'tab', url, title, to }); },
     sendText(text, to = 'all') { return publish({ type: 'text', text: String(text).slice(0, 2500), to }); },
     /** file: Blob/File, up to 10 GB. Small files go through the relay; big ones go straight device-to-device. */

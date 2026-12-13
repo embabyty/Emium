@@ -1751,9 +1751,11 @@ function renderSharePanel(body) {
   shareDevices.forEach((d) => {
     const b = document.createElement('button');
     b.className = 'dev-btn';
-    b.innerHTML = `<i><svg><use href="#i-${d.platform === 'android' ? 'phone' : 'laptop'}"/></svg></i><div><b>${esc(d.name)}</b><small>Seen ${timeAgo(d.seen)}</small></div><svg class="send"><use href="#i-send"/></svg>`;
-    b.disabled = !what;
+    b.innerHTML = `<i><svg><use href="#i-${d.platform === 'android' ? 'phone' : 'laptop'}"/></svg></i><div><b>${esc(d.name)}</b><small>${Date.now() - d.seen > 864e5 ? 'Inactive · ' : ''}Seen ${timeAgo(d.seen)}</small></div><span class="dev-rm" role="button" aria-label="Remove device"><svg><use href="#i-close"/></svg></span><svg class="send"><use href="#i-send"/></svg>`;
+    b.querySelector('.dev-rm').addEventListener('click', (e) => { e.stopPropagation(); haptic('tick'); if (confirmRemove(d)) { BinkxShare.forget(d.id); shareDevices = BinkxShare.devices(); renderPanel(); notify({ title: `${d.name} removed`, sub: 'It’ll come back if you use Binkx on it again', icon: 'check' }); } }, true);
+    if (!what) b.classList.add('idle');
     b.onclick = async () => {
+      if (!what) return;
       try {
         if (what.kind === 'tab') await BinkxShare.sendTab(tab.url, tab.title, d.id);
         else if (what.kind === 'text') await BinkxShare.sendText(pendingShare.text, d.id);
@@ -1774,6 +1776,7 @@ function renderSharePanel(body) {
   }, n)));
 }
 let linkExpT = 0;
+const confirmRemove = () => true;
 function openInboxItem(i) { if (!i) return; if (i.kind === 'tab') navigate(i.url); else if (i.kind === 'file' && i.uri) N.openDownload(i.uri); else copyText(i.text); }
 function linkArchiveExtra() {
   const old = shareInbox.map((i, n) => [i, n]).filter(([i]) => !linkFresh(i.at));

@@ -305,3 +305,10 @@
 .ls-arc .lt-ico svg{width:18px;height:18px;fill:currentColor}
 .link-m3 .group-label{margin:14px 4px 6px}
 .link-m3 .share-preview{padding:12px 16px;margin-bottom:10px}
+
+/* 1.11.1 — remove old devices from Binkx Link */
+.dev-rm{width:34px;height:34px;flex-shrink:0;border-radius:17px;display:grid;place-items:center;color:var(--on-surface-variant);background:var(--surface-container-highest);transition:transform .35s cubic-bezier(.34,1.4,.64,1),background .2s;cursor:pointer}
+.dev-rm:hover{background:color-mix(in srgb,#b3261e 18%,var(--surface-container-highest));color:#b3261e}
+.dev-rm:active{transform:scale(.85)}
+.dev-rm svg{width:15px;height:15px;fill:currentColor}
+:is(.dev-btn.idle,.ap-dev[data-idle]) .send,:is(.dev-btn.idle,.ap-dev[data-idle]) .ap-send{opacity:.35}
