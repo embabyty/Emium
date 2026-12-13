@@ -11,7 +11,7 @@
   padding: 34px 26px 24px; border-radius: 36px; background: var(--surface, #fff);
   box-shadow: 0 2px 6px rgba(0,0,0,.06), 0 24px 60px rgba(20,20,60,.18); }
 .ug-logo { display: flex; align-items: flex-end; height: 54px; margin-bottom: 4px; }
-.ug-logo { --wm-h: 54px; }
+.ug-logo .wm-letter { height: 54px; }
 .ug-chip { font-size: 13px; font-weight: 700; letter-spacing: .3px; padding: 6px 14px; border-radius: 999px;
   background: var(--primary-container, #dce4ff); color: var(--on-primary-container, #001a41); white-space: pre; }
 .ug-title { margin: 6px 0 0; font-size: 26px; font-weight: 700; letter-spacing: -.4px; }
@@ -29,3 +29,14 @@
 .ug-label { position: relative; }
 .ug-hint { margin: 2px 0 0; min-height: 1em; font-size: 13px; line-height: 1.45; color: var(--on-surface-variant, #46464f); }
 .ug-hint a { color: var(--primary, #3b6ef5); font-weight: 600; }
+
+/* v1.9: compact + scrollable update screen (long notes scroll inside the card) */
+.update-gate { padding: calc(14px + var(--st, 0px)) 14px calc(14px + var(--sb, 0px)); }
+.ug-card { max-height: 100%; gap: 8px; padding: 24px 20px 16px; border-radius: 32px; }
+.ug-logo { height: 42px; margin-bottom: 0; } .ug-logo { --wm-h: 42px; }
+.ug-title { font-size: 22px; margin-top: 2px; }
+.ug-text { font-size: 14px; }
+.ug-notes { flex: 1 1 auto; min-height: 60px; overflow-y: auto; gap: 4px; margin: 2px 0 4px; padding-right: 2px; overscroll-behavior: contain; }
+.ug-notes li { padding: 8px 12px 8px 34px; border-radius: 14px; font-size: 13.5px; line-height: 1.4; }
+.ug-notes li::before { left: 12px; width: 10px; height: 10px; margin-top: -5px; }
+.ug-btn { flex-shrink: 0; height: 54px; margin-top: 4px; }

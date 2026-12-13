@@ -132,6 +132,7 @@ public class MainActivity extends Activity {
     private boolean adblockStrict = false;
     private String pendingUpdateUrl = null;
     private String pendingWidget = null;
+    private final java.util.Map<String, Object[]> linkOut = new java.util.concurrent.ConcurrentHashMap<>();
 
     // Chromebooks / keyboards: browser shortcuts work even while a web page has focus
     @Override
@@ -354,7 +355,9 @@ public class MainActivity extends Activity {
         ui.setVisibility(!uiFull && pageTopDp == 0 && imeBottom > 0 ? View.GONE : View.VISIBLE);
     }
 
+    private volatile int topTouchDp = 0; // notifications at the top of the screen
     private boolean inUiStrip(float y) {
+        if (topTouchDp > 0 && y < px(topTouchDp)) return true;
         if (pageTopDp > 0) return y < insetTop + px(uiHeightDp);          // tablet: bar on top
         return y > ui.getHeight() - insetBottom - px(uiHeightDp);          // phone: bar at the bottom
     }
@@ -601,6 +604,53 @@ public class MainActivity extends Activity {
                         v -> send("bottomProbe", obj("id", id, "hit", "true".equals(v))));
             });
         }
+        // ---- Binkx Link: big incoming files are written straight into Downloads, piece by piece ----
+        @JavascriptInterface public String linkOpen(String name, String mime) {
+            try {
+                String safe = (name == null || name.isEmpty() ? "file" : name).replaceAll("[\\\\/:*?\"<>|]", "_");
+                java.io.OutputStream out; Uri uri = null; java.io.File file = null;
+                if (Build.VERSION.SDK_INT >= 29) {
+                    android.content.ContentValues v = new android.content.ContentValues();
+                    v.put(android.provider.MediaStore.Downloads.DISPLAY_NAME, safe);
+                    v.put(android.provider.MediaStore.Downloads.MIME_TYPE, mime == null || mime.isEmpty() ? "application/octet-stream" : mime);
+                    v.put(android.provider.MediaStore.Downloads.IS_PENDING, 1);
+                    uri = getContentResolver().insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+                    out = getContentResolver().openOutputStream(uri);
+                } else {
+                    file = new java.io.File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), safe);
+                    out = new java.io.FileOutputStream(file);
+                }
+                String id = UUID.randomUUID().toString();
+                linkOut.put(id, new Object[]{ new java.io.BufferedOutputStream(out, 1 << 20), uri, file, safe });
+                return id;
+            } catch (Exception e) { return ""; }
+        }
+        @JavascriptInterface public boolean linkWrite(String id, String b64) {
+            Object[] o = linkOut.get(id);
+            if (o == null) return false;
+            try { ((java.io.OutputStream) o[0]).write(android.util.Base64.decode(b64, android.util.Base64.NO_WRAP)); return true; }
+            catch (Exception e) { return false; }
+        }
+        @JavascriptInterface public String linkClose(String id) {
+            Object[] o = linkOut.remove(id);
+            if (o == null) return "";
+            try {
+                ((java.io.OutputStream) o[0]).close();
+                if (o[1] != null && Build.VERSION.SDK_INT >= 29) {
+                    android.content.ContentValues v = new android.content.ContentValues();
+                    v.put(android.provider.MediaStore.Downloads.IS_PENDING, 0);
+                    getContentResolver().update((Uri) o[1], v, null, null);
+                }
+            } catch (Exception ignored) { }
+            return "Downloads/" + o[3];
+        }
+        @JavascriptInterface public void linkAbort(String id) {
+            Object[] o = linkOut.remove(id);
+            if (o == null) return;
+            try { ((java.io.OutputStream) o[0]).close(); } catch (Exception ignored) { }
+            try { if (o[1] != null) getContentResolver().delete((Uri) o[1], null, null); else if (o[2] != null) ((java.io.File) o[2]).delete(); } catch (Exception ignored) { }
+        }
+        @JavascriptInterface public void setTopTouch(int dp) { topTouchDp = Math.max(0, dp); }
         @JavascriptInterface public void downloadImage(int id, String src) {
             main.post(() -> {
                 PageDownloads pd = pageDownloads.get(id);

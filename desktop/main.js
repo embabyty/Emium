@@ -437,6 +437,27 @@ async function ghGate() {
 }
 app.on('browser-window-focus', () => { if (Date.now() - ghLastCheck > 30 * 60e3) ghGate(); });
 ipcMain.handle('gh:check', () => ghLatest());
+// Binkx Link: big incoming files stream straight into Downloads (never held in memory)
+const linkFiles = new Map();
+ipcMain.handle('link:open', (_e, name) => {
+  const dir = app.getPath('downloads');
+  const safe = String(name || 'file').replace(/[\\/:*?"<>|]/g, '_').slice(0, 180) || 'file';
+  let p = path.join(dir, safe), n = 1;
+  while (fs.existsSync(p)) { const ext = path.extname(safe); p = path.join(dir, `${path.basename(safe, ext)} (${n++})${ext}`); }
+  const id = String(Date.now()) + Math.random().toString(16).slice(2);
+  linkFiles.set(id, { p, ws: fs.createWriteStream(p) });
+  return id;
+});
+ipcMain.handle('link:write', (_e, id, data) => new Promise((res) => {
+  const f = linkFiles.get(id); if (!f) return res(false);
+  if (f.ws.write(Buffer.from(data))) res(true); else f.ws.once('drain', () => res(true));
+}));
+ipcMain.handle('link:close', (_e, id) => new Promise((res) => {
+  const f = linkFiles.get(id); if (!f) return res(null);
+  linkFiles.delete(id); f.ws.end(() => res(f.p));
+}));
+ipcMain.handle('link:show', (_e, p) => { if (p) shell.showItemInFolder(p); return true; });
+ipcMain.handle('link:abort', (_e, id) => { const f = linkFiles.get(id); if (f) { linkFiles.delete(id); f.ws.destroy(); fs.unlink(f.p, () => {}); } return true; });
 ipcMain.handle('clip:read', () => clipboard.readText());
 ipcMain.handle('clip:write', (_e, t) => { clipboard.writeText(String(t || '')); return true; });
 ipcMain.handle('gh:install', async (_e, url) => {

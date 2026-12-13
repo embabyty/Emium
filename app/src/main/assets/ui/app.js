@@ -1501,7 +1501,6 @@ function renderSettings(body) {
   switchRow(br, 'adblock', 'Block ads & trackers', 'Basic blocker — catches common ad networks');
 
   switchRow(br, 'adblockStrict', 'Advanced blocking', 'Also hides ad boxes and sponsored bits left on the page', () => {});
-  segRow(look, 'Holiday logos', 'fest', [['auto', 'Auto'], ['xmas', 'Christmas'], ['newyear', 'New Year'], ['off', 'Off']], () => applyHoliday(settings.fest));
   aiCard(body, settings, () => { saveSettings(); notify({ title: `${pinnedAI(settings).name} is your AI`, sub: 'Find it in the ⋮ menu', icon: 'spark', timeout: 2500 }); });
   const pr = section('Privacy');
   const clr = document.createElement('div');
@@ -1624,6 +1623,14 @@ async function startShare() {
     await BinkxShare.start(account, { id: devId, name, platform: 'android' }, {
       onStatus: (s) => { shareStatus = s; if (panelKind === 'share') renderPanel(); },
       onDevices: (d) => { shareDevices = d; if (panelKind === 'share') renderPanel(); },
+      onTransfer: (t) => linkTransfer(t, notify),
+      createSink: async ({ name, mime }) => {
+        const id = N.linkOpen(name, mime || '');
+        if (!id) throw new Error('Couldn’t save the file');
+        let buf = [], size = 0;
+        const flush = () => { if (!size) return; const all = new Uint8Array(size); let o = 0; buf.forEach((b) => { all.set(b, o); o += b.length; }); buf = []; size = 0; N.linkWrite(id, u8b64(all)); };
+        return { write: async (u8) => { buf.push(u8); size += u8.length; if (size >= 1 << 20) flush(); }, close: async () => { flush(); return N.linkClose(id); }, abort: () => N.linkAbort(id) };
+      },
       onMessage: (m) => {
         const from = m.fromName || 'Another device';
         haptic('confirm');
@@ -1694,6 +1701,7 @@ function renderSharePanel(body) {
     : tab && tab.url && !tab.ghost ? { kind: 'tab', label: tab.title } : null;
   body.innerHTML = `${what ? `<div class="share-preview"><b>${what.kind === 'tab' ? 'This tab' : what.kind === 'file' ? 'File' : 'Text'}:</b> ${esc(String(what.label).slice(0, 140))}</div>` : ''}
     ${linkRadarHtml(shareDevices, 'android')}
+    ${transfersHtml()}
     <div class="group-label">${what ? 'Send to' : 'Your devices'} ${shareStatus === 'online' ? '' : '· connecting…'}</div>
     <div id="devList"></div>
     <div class="btn-row" style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 4px">
@@ -1832,7 +1840,7 @@ async function startSetup() {
     signIn: () => new Promise((res) => { signInWaiter = (ok) => { signInWaiter = null; res(ok); }; signIn(); }),
     features: [['ghost', 'Ghost tabs', 'Browse without leaving a trace.'], ['spark', 'Smart bar', 'Slims down so it never covers a website’s buttons.'],
       ['send', 'Binkx Link', 'Sign in with Google to send tabs, links and files between your phone and computer with Binkx Link.'], ['lock', 'Ad blocker', 'Faster pages with fewer ads.']],
-    onDone: () => { store.set('onboarded', 3); hideOverlay('setup'); renderNtp(); applyHoliday(settings.fest); checkUpdate(true); }
+    onDone: () => { store.set('onboarded', 3); hideOverlay('setup'); renderNtp(); applyHoliday(); checkUpdate(true); }
   });
 }
 
@@ -1881,11 +1889,14 @@ setInterval(() => checkUpdate(false), 4 * 3600e3);
   applyPageStyle(); // page floats as a rounded card
   N.ready();
   startShare();
-  applyHoliday(settings.fest);
+  applyHoliday();
   if (store.get('onboarded', 0) < 3) startSetup();
   else checkUpdate(true);
 })();
 new MutationObserver(() => microTag($('#panelBody'))).observe($('#panelBody'), { childList: true });
 
 // holiday logos follow the new tab page around
-{ const _rn = renderNtp; renderNtp = function (...a) { const v = _rn.apply(this, a); applyHoliday(settings.fest); return v; }; }
+{ const _rn = renderNtp; renderNtp = function (...a) { const v = _rn.apply(this, a); applyHoliday(); return v; }; }
+// new Pixel-style notifications at the top of the screen (touches there reach Binkx while one is showing)
+BinkxToast.init({ platform: 'android', haptic, onLayout: (px) => { if (N.setTopTouch) N.setTopTouch(Math.ceil(px)); } });
+notify = (o) => BinkxToast.show(o);

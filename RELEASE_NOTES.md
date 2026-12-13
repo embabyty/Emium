@@ -1,11 +1,11 @@
-## Binkx 1.8 — the big one ✨
+## Binkx 1.9 ✨
 **Android:** tap **Binkx.apk** · **Windows:** tap **Binkx-Setup.exe**
 
-- 🎨 A brand-new welcome: watch the Binkx logo get painted on, then set Binkx up your way in about a minute
-- 🤖 Your AI, one tap away — pick ChatNeo (our favourite), ChatGPT, Gemini, Claude, Grok, Perplexity or Muse
-- 🌍 Binkx speaks your language: English, Español, Français, Deutsch, Italiano and Português
-- 🛡️ Stronger ad blocking — fewer ads, fewer trackers, faster pages
-- 🔗 Binkx Share is now Binkx Link, with a fresh new look for sending tabs and files between your devices
-- 🎄 Festive logos for Christmas and New Year — keep an eye on the home page
-- 📱 New home screen search bar for Android, plus keyboard shortcuts for Chromebooks
-- 📄 Open saved web pages (.html files) straight in Binkx
+- 📦 Send huge files — up to 10 GB — between your phone and computer with Binkx Link
+- 🔗 Binkx Link has a fresh new look, with live progress as files fly across
+- 🔔 Brand-new notifications: cleaner, quicker, and you can swipe them away on your phone
+- 🎨 A prettier welcome — watch paint drip into the Binkx logo
+- 🔒 Our new Privacy Policy, short and simple, right in setup
+- 🌏 Now in Chinese and Arabic too
+- 🎄 Holiday logos now just appear on their own
+- 🌈 A softer, more colourful glow around the search bar

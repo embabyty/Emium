@@ -1451,7 +1451,6 @@ function renderSettings(body) {
   segRow(look, 'Animations', 'motion', [['bouncy', 'Smooth'], ['off', 'Off']], (v) => applyMotion(v));
   switchRow(look, 'compact', 'Compact mode', 'Slimmer tabs and toolbar', applyLook);
   switchRow(look, 'showClaude', 'Show AI button', 'Your pinned AI, one click away in the toolbar', applyLook);
-  segRow(look, 'Holiday logos', 'fest', [['auto', 'Auto'], ['xmas', 'Christmas'], ['newyear', 'New Year'], ['off', 'Off']], () => applyHoliday(settings.fest));
   aiCard(body, settings, () => { saveSettings(); renderAIButton(); toast(`${pinnedAI(settings).name} is your AI`); });
   switchRow(look, 'showHome', 'Show home button', '', applyLook);
   switchRow(look, 'bookmarkBar', 'Show bookmarks bar', '', applyLook);
@@ -2035,6 +2034,11 @@ async function startShare() {
     await BinkxShare.start(account, { id: devId, name: deviceName, platform: 'windows' }, {
       onStatus: (s) => { shareStatus = s; paintAcctBtn(); if (acctOpen) renderAcct(); },
       onDevices: (d) => { shareDevices = d; if (acctOpen) renderAcct(); },
+      onTransfer: (t) => linkTransfer(t, notify),
+      createSink: async ({ name }) => {
+        const id = await api.linkOpen(name);
+        return { write: (u8) => api.linkWrite(id, u8), close: () => api.linkClose(id), abort: () => api.linkAbort(id) };
+      },
       onMessage: (m) => {
         const from = m.fromName || 'Another device';
         if (m.type === 'tab') {
@@ -2111,6 +2115,7 @@ function renderAcct() {
       <div><b>${esc(account.name)}</b><small>${esc(account.email || '')}</small></div>
       <span class="ap-status ${shareStatus}">${shareStatus === 'online' ? 'Link on' : 'Connecting…'}</span></div>
     ${linkRadarHtml(shareDevices, 'windows')}
+    ${transfersHtml()}
     <div class="ap-label">Send ${canSendTab ? 'this tab' : ''} to</div>
     <div class="ap-devs">${devs}</div>
     <div class="ap-actions"><button class="btn tonal" data-a="file"><svg><use href="#i-add"/></svg>Send a file</button>
@@ -2245,7 +2250,7 @@ function showOnboarding() {
   paintNextColour();
   paintAcctBtn();
   startShare();
-  applyHoliday(settings.fest);
+  applyHoliday();
   if (store.get('onboarded', 0) < 3) BinkxSetup.start({
     settings, save: saveSettings,
     wordmark: () => { const l = document.querySelector('#ntp .wm-letter'); return l ? l.parentElement.innerHTML : 'Binkx'; },
@@ -2255,7 +2260,7 @@ function showOnboarding() {
     signIn: async () => { await signIn(); return !!account; },
     features: [['ghost', 'Ghost tabs', 'Browse without leaving a trace.'], ['max', 'Tab Pairs', 'Drop a tab onto another to see both side by side.'],
       ['send', 'Binkx Link', 'Sign in with Google to send tabs, links and files between your phone and computer with Binkx Link.'], ['lock', 'Ad blocker', 'Faster pages with fewer ads.']],
-    onDone: () => { store.set('onboarded', 3); renderNtp(); applyHoliday(settings.fest); }
+    onDone: () => { store.set('onboarded', 3); renderNtp(); applyHoliday(); }
   });
   window.__binkxStarted = true;
   // opened Binkx on an old version: update first (one click, silent install, reopens itself)
@@ -2274,4 +2279,8 @@ if (api.onGhFound) api.onGhFound((i) => notify({ title: `Binkx ${i.version} is h
 new MutationObserver(() => microTag($('#trayBody'))).observe($('#trayBody'), { childList: true, subtree: true });
 
 // holiday logos follow the new tab page around
-{ const _rn = renderNtp; renderNtp = function (...a) { const v = _rn.apply(this, a); applyHoliday(settings.fest); return v; }; }
+{ const _rn = renderNtp; renderNtp = function (...a) { const v = _rn.apply(this, a); applyHoliday(); return v; }; }
+// new Pixel-style notifications, bottom-left with a close button
+BinkxToast.init({ platform: 'windows' });
+notify = (o) => BinkxToast.show(o);
+toast = (msg, actionLabel, action) => BinkxToast.show({ title: msg, action: actionLabel || '', onAction: action, icon: 'info' });

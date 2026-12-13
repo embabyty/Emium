@@ -1,5 +1,5 @@
 /* =========================================================
-   Binkx Share — send tabs, text and files between your Binkx devices.
+   Binkx Link — send tabs, text and files (up to 10 GB) between your Binkx devices.
    Works anywhere: messages go through the free ntfy.sh relay, end-to-end encrypted
    with a key only devices signed into the same Google account can work out.
    Shared by Binkx for Windows and Binkx for Android.
@@ -55,6 +55,7 @@ window.BinkxShare = (() => {
     if (data.to && data.to !== 'all' && data.to !== me.id) return;
     if (msg.time < startedAt - 600) { remember(msg.id); return; } // don't replay old stuff on start-up
     remember(msg.id);
+    if (data.type === 'rtc') { onRtc(data).catch((e) => opts.onError && opts.onError('Transfer failed: ' + e.message)); return; }
     if (data.type === 'file') {
       if (!msg.attachment || !msg.attachment.url) return;
       try {
@@ -65,6 +66,77 @@ window.BinkxShare = (() => {
       return;
     }
     opts.onMessage && opts.onMessage(data);
+  }
+
+  /* ---------- big files: straight from device to device (WebRTC, encrypted by DTLS), up to 10 GB ----------
+     The relay only carries the tiny "handshake" messages; the file itself never touches a server. */
+  const ICE = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }];
+  const CHUNK = 64 * 1024;
+  const peers = new Map(); // tid -> { pc, file, to }
+  const waitIce = (pc) => new Promise((res) => {
+    if (pc.iceGatheringState === 'complete') return res();
+    const t = setTimeout(res, 4000);
+    pc.addEventListener('icegatheringstatechange', () => { if (pc.iceGatheringState === 'complete') { clearTimeout(t); res(); } });
+  });
+  const report = (o) => opts.onTransfer && opts.onTransfer(o);
+  async function sendBig(file, to) {
+    const tid = crypto.getRandomValues(new Uint32Array(2)).join('');
+    const pc = new RTCPeerConnection({ iceServers: ICE });
+    const ch = pc.createDataChannel('binkx-file', { ordered: true });
+    ch.binaryType = 'arraybuffer';
+    peers.set(tid, { pc, file, to });
+    const info = { tid, dir: 'out', name: file.name || 'file', size: file.size, done: 0, state: 'waiting', peer: (devices.get(to) || {}).name || 'your device' };
+    report(info);
+    ch.onopen = async () => {
+      info.state = 'sending'; report(info);
+      ch.bufferedAmountLowThreshold = 4 * CHUNK;
+      for (let off = 0; off < file.size; off += CHUNK) {
+        if (ch.readyState !== 'open') { info.state = 'failed'; report(info); return; }
+        if (ch.bufferedAmount > 16 * CHUNK) await new Promise((r) => { ch.onbufferedamountlow = r; });
+        ch.send(await file.slice(off, off + CHUNK).arrayBuffer());
+        info.done = Math.min(file.size, off + CHUNK);
+        if ((off / CHUNK) % 32 === 0) report(info);
+      }
+      ch.send('done');
+      info.done = file.size; info.state = 'done'; report(info);
+      setTimeout(() => { pc.close(); peers.delete(tid); }, 4000);
+    };
+    pc.onconnectionstatechange = () => { if (pc.connectionState === 'failed') { info.state = 'failed'; report(info); } };
+    await pc.setLocalDescription(await pc.createOffer());
+    await waitIce(pc);
+    await publish({ type: 'rtc', sub: 'offer', tid, to, sdp: pc.localDescription.sdp, name: info.name, size: file.size, mime: file.type || 'application/octet-stream' });
+    setTimeout(() => { if (info.state === 'waiting') { info.state = 'failed'; info.error = 'Your other device didn’t answer — is Binkx open on it?'; report(info); pc.close(); } }, 60000);
+  }
+  async function onRtc(d) {
+    if (d.sub === 'answer') {
+      const p = peers.get(d.tid);
+      if (p) await p.pc.setRemoteDescription({ type: 'answer', sdp: d.sdp });
+      return;
+    }
+    if (d.sub !== 'offer' || !opts.createSink) return;
+    const info = { tid: d.tid, dir: 'in', name: d.name, size: d.size, done: 0, state: 'receiving', peer: d.fromName };
+    const sink = await opts.createSink({ name: d.name, size: d.size, mime: d.mime });
+    const pc = new RTCPeerConnection({ iceServers: ICE });
+    let queue = Promise.resolve(), n = 0;
+    pc.ondatachannel = (e) => {
+      const ch = e.channel; ch.binaryType = 'arraybuffer';
+      report(info);
+      ch.onmessage = (m) => {
+        if (typeof m.data === 'string') {
+          queue = queue.then(() => sink.close()).then((where) => { info.state = 'done'; info.done = info.size; info.where = where; report(info); pc.close(); });
+          return;
+        }
+        const chunk = new Uint8Array(m.data);
+        queue = queue.then(() => sink.write(chunk));
+        info.done += chunk.length;
+        if (++n % 32 === 0) report(info);
+      };
+    };
+    pc.onconnectionstatechange = () => { if (pc.connectionState === 'failed' && info.state !== 'done') { info.state = 'failed'; report(info); sink.abort && sink.abort(); } };
+    await pc.setRemoteDescription({ type: 'offer', sdp: d.sdp });
+    await pc.setLocalDescription(await pc.createAnswer());
+    await waitIce(pc);
+    await publish({ type: 'rtc', sub: 'answer', tid: d.tid, to: d.from, sdp: pc.localDescription.sdp });
   }
 
   function connect() {
@@ -107,9 +179,14 @@ window.BinkxShare = (() => {
     devices: list,
     sendTab(url, title, to = 'all') { return publish({ type: 'tab', url, title, to }); },
     sendText(text, to = 'all') { return publish({ type: 'text', text: String(text).slice(0, 2500), to }); },
-    /** file: Blob/File. Max ~14 MB (relay limit) */
+    /** file: Blob/File, up to 10 GB. Small files go through the relay; big ones go straight device-to-device. */
+    MAX_FILE: 10 * 1024 ** 3,
     async sendFile(file, to = 'all') {
-      if (file.size > 14 * 1024 * 1024) throw new Error('Files up to 14 MB can be sent');
+      if (file.size > 10 * 1024 ** 3) throw new Error('Files up to 10 GB can be sent');
+      if (file.size > 12 * 1024 * 1024) {
+        if (to === 'all') { const l = list(); if (l.length !== 1) throw new Error('Pick which device to send big files to'); to = l[0].id; }
+        return sendBig(file, to);
+      }
       const bytes = await encrypt(new Uint8Array(await file.arrayBuffer()));
       const meta = await sealJson({ type: 'file', name: file.name || 'file', mime: file.type || 'application/octet-stream', size: file.size, to, from: me.id, fromName: me.name, platform: me.platform, at: Date.now() });
       const r = await fetch(RELAY + topic, { method: 'PUT', body: bytes, headers: { Filename: 'binkx.bin', Message: meta } });

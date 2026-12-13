@@ -36,7 +36,7 @@ function aiCard(body, settings, onPick) {
 }
 
 /* ---------------- languages ---------------- */
-const LANGS = [['en', 'English'], ['es', 'Español'], ['fr', 'Français'], ['de', 'Deutsch'], ['it', 'Italiano'], ['pt', 'Português']];
+const LANGS = [['en', 'English'], ['es', 'Español'], ['fr', 'Français'], ['de', 'Deutsch'], ['it', 'Italiano'], ['pt', 'Português'], ['zh', '中文'], ['ar', 'العربية']];
 // [english, es, fr, de, it, pt]
 const DICT_ROWS = [
   ['Search or type a web address', 'Busca o escribe una dirección web', 'Rechercher ou saisir une adresse web', 'Suchen oder Webadresse eingeben', 'Cerca o digita un indirizzo web', 'Pesquise ou digite um endereço'],
@@ -141,6 +141,18 @@ const DICT_ROWS = [
   ['Ad blocker', 'Bloqueador de anuncios', 'Bloqueur de pubs', 'Werbeblocker', 'Blocco pubblicità', 'Bloqueador de anúncios'],
   ['Faster pages with fewer ads.', 'Páginas más rápidas y con menos anuncios.', 'Des pages plus rapides, moins de pubs.', 'Schnellere Seiten mit weniger Werbung.', 'Pagine più veloci, meno pubblicità.', 'Páginas mais rápidas com menos anúncios.']
 ];
+const ZH_AR = [
+['搜索或输入网址','ابحث أو اكتب عنوان ويب'],['用 Google 搜索或输入网址','ابحث في Google أو اكتب عنوانًا'],['私密搜索','بحث خاص'],['新标签页','علامة تبويب جديدة'],['新建幽灵标签页','علامة تبويب شبح جديدة'],['书签','الإشارات المرجعية'],['历史记录','السجل'],['下载','التنزيلات'],['设置','الإعدادات'],['桌面版网站','موقع سطح المكتب'],['返回','رجوع'],['前进','تقدم'],['收藏','إضافة إشارة'],['已收藏','تم الحفظ'],['刷新','إعادة تحميل'],['分享','مشاركة'],['登录','تسجيل الدخول'],['使用 Google 登录','تسجيل الدخول باستخدام Google'],['退出登录','تسجيل الخروج'],['账号与 Binkx Link','الحساب و Binkx Link'],['你','أنت'],['外观','المظهر'],['显示模式','الوضع'],['跟随系统','النظام'],['浅色','فاتح'],['深色','داكن'],['动画','الحركات'],['流畅','سلسة'],['关闭','إيقاف'],['OLED 纯黑','أسود OLED'],['新标签页','صفحة علامة تبويب جديدة'],['问候语','التحية'],['快捷方式','الاختصارات'],['添加快捷方式','إضافة اختصار'],['打开 Binkx 时','عند فتح Binkx'],['启动 Binkx 时','عند تشغيل Binkx'],['我的标签页','علاماتي'],['搜索','البحث'],['搜索引擎','محرك البحث'],['搜索建议','اقتراحات البحث'],['浏览','التصفح'],['文字大小','حجم النص'],['深色网站','مواقع داكنة'],['桌面版网站','مواقع سطح المكتب'],['拦截广告和跟踪器','حظر الإعلانات والمتتبعات'],['隐私','الخصوصية'],['清除浏览数据','مسح بيانات التصفح'],['关于','حول'],['搜索设置','البحث في الإعدادات'],['固定的 AI','الذكاء الاصطناعي المثبت'],['AI 按钮会打开它。我们推荐 ChatNeo。','زر الذكاء الاصطناعي يفتح هذا. نوصي بـ ChatNeo.'],['推荐','موصى به'],['语言','اللغة'],['复制链接','نسخ الرابط'],['粘贴','لصق'],['粘贴并前往','لصق وانتقال'],['粘贴并前往','لصق وانتقال'],['链接已复制','تم نسخ الرابط'],['在新标签页中打开','فتح في علامة تبويب جديدة'],['在幽灵标签页中打开','فتح في علامة تبويب شبح'],['下载图片','تنزيل الصورة'],['分享链接','مشاركة الرابط'],['立即更新','حدّث الآن'],['早上好','صباح الخير'],['下午好','مساء الخير'],['晚上好','مساء الخير'],['还没睡','ما زلت مستيقظًا'],['标签页','علامات التبويب'],['版权与法律信息','حقوق النشر والمعلومات القانونية'],['节日标志','شعارات المناسبات'],['自动','تلقائي'],['高级拦截','حظر متقدم'],['下一步','التالي'],['跳过','تخطي'],['完成','تم'],['开始吧','لنبدأ'],['选择你的语言','اختر لغتك'],['欢迎使用 Binkx','مرحبًا بك في Binkx'],['一个多彩又灵动、完全属于你的浏览器。花一分钟把它变成你的样子吧。','متصفح ملوّن ومرح خاص بك. لنجعله مريحًا لك — يستغرق دقيقة واحدة.'],['选择你的颜色','اختر ألوانك'],['彩虹模式让每个标签页都有自己的颜色。','قوس قزح يمنح كل علامة تبويب لونها الخاص.'],['浅色还是深色？','فاتح أم داكن؟'],['OLED 是纯黑色——夜晚使用刚刚好。','OLED أسود تمامًا — مثالي في الليل.'],['选择你的 AI','اختر الذكاء الاصطناعي'],['点一下 AI 按钮就能打开它，随时可以更换。','نقرة واحدة على زر الذكاء الاصطناعي تفتحه. يمكنك تغييره في أي وقت.'],['你用什么搜索？','كيف تبحث؟'],['带上你的东西','أحضر أغراضك'],['使用 Google 登录，就能通过 Binkx Link 在手机和电脑之间发送标签页、链接和文件。','سجّل الدخول باستخدام Google لإرسال علامات التبويب والروابط والملفات بين هاتفك وحاسوبك عبر Binkx Link.'],['以后再说','ربما لاحقًا'],['你会爱上的小细节','تفاصيل صغيرة ستحبها'],['一切就绪！','كل شيء جاهز!'],['尽情享受 Binkx。你的所有选择都可以在设置中更改。','استمتع بـ Binkx. يمكنك تغيير كل ما اخترته من الإعدادات.'],['开始浏览','ابدأ التصفح'],['幽灵标签页','علامات التبويب الشبح'],['浏览不留痕迹。','تصفح دون ترك أي أثر.'],['标签页组合','أزواج علامات التبويب'],['把一个标签页拖到另一个上，即可并排查看。','اسحب علامة تبويب فوق أخرى لرؤيتهما جنبًا إلى جنب.'],['智能栏','الشريط الذكي'],['会自动变窄，绝不遮挡网站的按钮。','يصبح أنحف حتى لا يغطي أزرار المواقع أبدًا.'],['广告拦截','مانع الإعلانات'],['页面更快，广告更少。','صفحات أسرع وإعلانات أقل.']
+];
+DICT_ROWS.forEach((r, i) => { if (r.length === 6 && ZH_AR[i]) r.push(ZH_AR[i][0], ZH_AR[i][1]); });
+// [english, es, fr, de, it, pt, zh, ar]
+DICT_ROWS.push(
+  ['Your privacy', 'Tu privacidad', 'Votre vie privée', 'Deine Privatsphäre', 'La tua privacy', 'A sua privacidade', '你的隐私', 'خصوصيتك'],
+  ['Binkx keeps your stuff on your device. Here’s the short version — read it and tap agree to carry on.', 'Binkx guarda tus cosas en tu dispositivo. Aquí tienes la versión corta: léela y acepta para seguir.', 'Binkx garde vos données sur votre appareil. Voici la version courte — lisez-la et acceptez pour continuer.', 'Binkx speichert deine Sachen auf deinem Gerät. Hier die Kurzfassung – lies sie und stimme zu, um weiterzumachen.', 'Binkx tiene le tue cose sul tuo dispositivo. Ecco la versione breve: leggila e accetta per continuare.', 'O Binkx guarda as suas coisas no seu dispositivo. Aqui fica a versão curta — leia e aceite para continuar.', 'Binkx 会把你的数据保存在你的设备上。下面是简短说明——阅读后点同意即可继续。', 'يحتفظ Binkx ببياناتك على جهازك. إليك النسخة المختصرة — اقرأها ووافق للمتابعة.'],
+  ['I agree to the Privacy Policy', 'Acepto la Política de privacidad', 'J’accepte la politique de confidentialité', 'Ich stimme der Datenschutzerklärung zu', 'Accetto l’informativa sulla privacy', 'Aceito a Política de Privacidade', '我同意隐私政策', 'أوافق على سياسة الخصوصية'],
+  ['Privacy Policy', 'Política de privacidad', 'Politique de confidentialité', 'Datenschutzerklärung', 'Informativa sulla privacy', 'Política de Privacidade', '隐私政策', 'سياسة الخصوصية'],
+  ['Read the Privacy Policy', 'Leer la Política de privacidad', 'Lire la politique de confidentialité', 'Datenschutzerklärung lesen', 'Leggi l’informativa sulla privacy', 'Ler a Política de Privacidade', '阅读隐私政策', 'اقرأ سياسة الخصوصية']
+);
 const DICT = {};
 DICT_ROWS.forEach((r) => LANGS.forEach(([code], i) => { if (i) (DICT[code] = DICT[code] || {})[r[0]] = r[i]; }));
 let LANG = 'en';
@@ -255,8 +267,30 @@ function legalCard(body, extra = '') {
     <p><b>Binkx Browse</b> © ${new Date().getFullYear()} OWKR. All rights reserved.</p>
     <p>Binkx runs on the open-source Chromium engine (BSD licence)${extra}. The Google Sans Flex font is used under the SIL Open Font License 1.1.</p>
     <p>Site icons are loaded from Google’s favicon service. ChatNeo, ChatGPT, Gemini, Claude, Grok, Perplexity, Muse and all other names and logos belong to their owners — Binkx just links to them and isn’t made or endorsed by them.</p>
-    <p>Binkx Link messages are encrypted on your device before they’re sent. Binkx doesn’t sell or share your browsing.</p>`;
+    <p>Binkx Link messages are encrypted on your device before they’re sent. Binkx doesn’t sell or share your browsing.</p>
+    <div class="btn-row"><button class="btn tonal pp-open">${t('Read the Privacy Policy')}</button></div>`;
+  c.querySelector('.pp-open').onclick = showPrivacy;
   body.appendChild(c);
+}
+
+/* ---------------- privacy policy (shown in setup, and from Settings) ---------------- */
+const PRIVACY_POLICY = `<h2>Binkx Browse — Privacy Policy</h2><p class="pp-date">Last updated 13 December 2026 · Made by OWKR</p>
+<h3>The short version</h3><ul><li>Your history, bookmarks, tabs and settings stay on your device.</li><li>Binkx has no ads, doesn’t track you and never sells your data.</li><li>Some features talk to other services (listed below) only so they can work.</li></ul>
+<h3>What stays on your device</h3><p>Browsing history, bookmarks, open tabs, shortcuts, downloads and your settings are saved only on the device you’re using. Ghost tabs save nothing and are wiped when you close them. You can delete everything any time with <b>Clear browsing data</b>, or by uninstalling Binkx.</p>
+<h3>Signing in with Google</h3><p>If you choose to sign in, Google shares your name, email address and profile picture with Binkx. These stay on your device and are used to show who you are and to link your devices together with Binkx Link. Signing in is optional.</p>
+<h3>Binkx Link</h3><p>Tabs, text and small files are locked (end-to-end encrypted) on your device before they’re sent through a free relay service (ntfy.sh), which can’t read them. Big files go straight from one of your devices to the other. Only your own devices, signed in to the same Google account, can open what you send.</p>
+<h3>Other services Binkx uses</h3><ul><li><b>Search suggestions</b>: what you type in the search bar is sent to your chosen search engine to get suggestions. You can turn this off in Settings.</li><li><b>Site icons</b>: small website icons are loaded from Google’s icon service, which receives the website’s address.</li><li><b>Updates</b>: Binkx checks GitHub for new versions. GitHub sees a normal web request from your device.</li><li><b>Websites and AIs</b>: sites you visit (including ChatNeo, ChatGPT, Gemini and other AIs) have their own privacy policies.</li></ul>
+<h3>Ad blocker</h3><p>The ad and tracker blocker runs entirely on your device.</p>
+<h3>Changes</h3><p>If this policy changes, the update notes will tell you. Questions? Get in touch through the Binkx page on GitHub.</p>`;
+function showPrivacy() {
+  const el = document.createElement('div');
+  el.className = 'pp-sheet';
+  el.innerHTML = `<div class="pp-card"><div class="pp-body">${PRIVACY_POLICY}</div><button class="pp-close">${t('Done')}</button></div>`;
+  document.body.appendChild(el);
+  el.querySelector('.pp-card').animate([{ transform: 'translateY(40px) scale(.96)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 480, easing: 'cubic-bezier(.34,1.25,.64,1)' });
+  const close = () => el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, fill: 'forwards' }).onfinish = () => el.remove();
+  el.querySelector('.pp-close').onclick = close;
+  el.addEventListener('click', (e) => { if (e.target === el) close(); });
 }
 
 /* ---------------- painted intro + setup ---------------- */
@@ -264,15 +298,17 @@ const BinkxSetup = (() => {
   let el, step = 0, steps = [], A = {};
   const h = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   function intro() {
-    // the Binkx logo gets painted on, letter by letter, with brush strokes + splats (~7s)
-    const wm = A.wordmark();
-    el.innerHTML = `<div class="bx-intro"><div class="bx-paint">${wm}</div>
-      <svg class="bx-strokes" viewBox="0 0 600 200" preserveAspectRatio="none">
-        <path d="M30 150 C120 60 180 170 270 90 S420 60 470 120 S560 170 590 70" /></svg>
-      <div class="bx-splats">${Array.from({ length: 14 }, (_, i) => `<i style="--i:${i}"></i>`).join('')}</div>
-      <button class="bx-skip">${t('Skip')}</button></div>`;
-    const letters = [...el.querySelectorAll('.bx-paint .wm-letter')];
-    letters.forEach((l, i) => { l.style.animationDelay = (0.6 + i * 0.95) + 's'; });
+    // a drop of paint falls onto each letter and fills it from the bottom up, then the logo shines (~7s)
+    el.innerHTML = `<div class="bx-intro"><div class="bx-paint">${A.wordmark()}</div><div class="bx-tag">${h(t('Welcome to Binkx'))}</div><button class="bx-skip">${h(t('Skip'))}</button></div>`;
+    [...el.querySelectorAll('.bx-paint .wm-letter')].forEach((l, i) => {
+      const slot = document.createElement('span');
+      slot.className = 'bx-slot';
+      slot.style.setProperty('--t', (0.7 + i * 0.75) + 's');
+      slot.style.setProperty('--c', getComputedStyle(l).getPropertyValue('--c') || l.style.getPropertyValue('--c'));
+      l.parentNode.insertBefore(slot, l);
+      slot.appendChild(l);
+      slot.insertAdjacentHTML('beforeend', '<i class="bx-drop"></i><i class="bx-ring"></i>');
+    });
     let gone = false;
     const go = () => { if (gone) return; gone = true; el.querySelector('.bx-intro').classList.add('out'); setTimeout(next, 600); };
     el.querySelector('.bx-skip').onclick = go;
@@ -281,7 +317,7 @@ const BinkxSetup = (() => {
   function card(title, sub, inner, opts = {}) {
     el.innerHTML = `<div class="bx-card ${opts.cls || ''}">
       <div class="bx-dots">${steps.map((_, i) => `<i class="${i === step ? 'on' : i < step ? 'done' : ''}"></i>`).join('')}</div>
-      ${opts.top || ''}<h1>${h(title)}</h1>${sub ? `<p class="bx-sub">${h(sub)}</p>` : ''}<div class="bx-body">${inner}</div>
+      <span class="bx-icon">${opts.icon || ['', '🌍', '🔒', '👋', '🎨', '🌗', '🤖', '🔎', '🔗', '✨', '🎉'][step] || '✨'}</span><h1>${h(title)}</h1>${sub ? `<p class="bx-sub">${h(sub)}</p>` : ''}<div class="bx-body">${inner}</div>
       <div class="bx-nav">${step > 1 ? `<button class="bx-back">${h(t('Back'))}</button>` : '<span></span>'}
         <button class="bx-next">${h(opts.nextLabel || t('Next'))}</button></div></div>`;
     const c = el.querySelector('.bx-card');
@@ -303,13 +339,22 @@ const BinkxSetup = (() => {
     intro,
     () => { const c = card(t('Pick your language'), '', `<div class="pick-list">${LANGS.map(([k, n]) => `<button class="pick ${LANG === k ? 'sel' : ''}" data-v="${k}">${n}</button>`).join('')}</div>`);
       picks(c, '', (v) => { S().lang = v; A.save(); setLanguage(v); steps[step](); }); },
-    () => card(t('Welcome to Binkx'), t('A colourful, bouncy browser that’s all yours. Let’s make it feel like home — it takes about a minute.'), `<div class="bx-hero">${A.wordmark()}</div>`),
+    () => {
+      const c = card(t('Your privacy'), t('Binkx keeps your stuff on your device. Here’s the short version — read it and tap agree to carry on.'),
+        `<div class="bx-policy">${PRIVACY_POLICY}</div><label class="bx-agree"><input type="checkbox" ${S().privacyAccepted ? 'checked' : ''}><span>${h(t('I agree to the Privacy Policy'))}</span></label>`,
+        { icon: '🔒', cls: 'wide' });
+      const box = c.querySelector('.bx-agree input'), nx = c.querySelector('.bx-next');
+      const sync = () => { nx.disabled = !box.checked; nx.classList.toggle('off', !box.checked); };
+      box.onchange = () => { S().privacyAccepted = box.checked ? new Date().toISOString() : ''; A.save(); sync(); };
+      sync();
+    },
+    () => card(t('Welcome to Binkx'), t('A colourful, bouncy browser that’s all yours. Let’s make it feel like home — it takes about a minute.'), `<div class="bx-hero"><div class="bx-wm">${A.wordmark()}</div></div>`),
     () => { const c = card(t('Pick your colours'), t('Rainbow gives every tab its own colour.'), `<div class="pick-swatches">${A.themes.map((th) => `<button class="pick sw ${S().theme === th.id ? 'sel' : ''}" data-v="${th.id}" style="background:${A.swatchBg(th)}" title="${h(th.name)}"></button>`).join('')}</div>`);
       picks(c, '', (v) => { S().theme = v; A.save(); A.applyTheme(); }); },
     () => { const cur = S().mode === 'dark' && S().oled ? 'oled' : S().mode;
       const c = card(t('Light or dark?'), t('OLED is pure black — perfect for night time.'), `<div class="pick-row">${[['system', 'System'], ['light', 'Light'], ['dark', 'Dark'], ['oled', 'OLED black']].map(([v, l]) => `<button class="pick mode m-${v} ${cur === v ? 'sel' : ''}" data-v="${v}"><i></i>${h(t(l))}</button>`).join('')}</div>`);
       picks(c, '', (v) => { S().oled = v === 'oled'; S().mode = v === 'oled' ? 'dark' : v; A.save(); A.applyMode(); }); },
-    () => { const c = card(t('Pick your AI'), t('One tap on the AI button opens it. You can change it any time.'), `<div class="pick-list ai">${AIS.map((ai) => `<button class="pick ai-pick ${pinnedAI(S()).id === ai.id ? 'sel' : ''}" data-v="${ai.id}">${aiBadgeHtml(ai, 40)}<span><b>${ai.name}</b><small>${h(ai.blurb)}</small></span>${ai.rec ? `<em>${h(t('Recommended'))}</em>` : ''}</button>`).join('')}</div>`, { cls: 'wide' });
+    () => { const c = card(t('Pick your AI'), t('One tap on the AI button opens it. You can change it any time.'), `<div class="pick-list ai">${AIS.map((ai) => `<button class="pick ai-pick ${pinnedAI(S()).id === ai.id ? 'sel' : ''}" data-v="${ai.id}">${aiBadgeHtml(ai, 40)}<span><b>${ai.name}${ai.rec ? ` <em>${h(t('Recommended'))}</em>` : ''}</b><small>${h(ai.blurb)}</small></span></button>`).join('')}</div>`, { cls: 'wide', icon: '🤖' });
       picks(c, '', (v) => { S().ai = v; A.save(); A.onAI && A.onAI(); }); },
     () => { const c = card(t('How do you search?'), '', `<div class="pick-list">${Object.entries(A.engines).map(([k, e]) => `<button class="pick ${S().engine === k ? 'sel' : ''}" data-v="${k}">${h(e.name)}</button>`).join('')}</div>`);
       picks(c, '', (v) => { S().engine = v; A.save(); }); },
@@ -319,7 +364,7 @@ const BinkxSetup = (() => {
         { nextLabel: signed ? t('Next') : t('Maybe later') });
       const g = c.querySelector('.bx-google'); if (g) g.onclick = async () => { const ok = await A.signIn(); if (ok) steps[step](); }; },
     () => card(t('Little things you’ll love'), '', `<div class="bx-feats">${(A.features || []).map(([ic, ti, su], i) => `<div class="bx-feat" style="--i:${i}"><span><svg><use href="#i-${ic}"/></svg></span><div><b>${h(t(ti))}</b><small>${h(t(su))}</small></div></div>`).join('')}</div>`),
-    () => card(t('You’re all set!'), t('Enjoy Binkx. Everything you picked can be changed in Settings.'), `<div class="bx-hero done">${A.wordmark()}</div>`, { nextLabel: t('Start browsing') })
+    () => card(t('You’re all set!'), t('Enjoy Binkx. Everything you picked can be changed in Settings.'), `<div class="bx-hero done"><div class="bx-wm">${A.wordmark()}</div></div>`, { nextLabel: t('Start browsing'), icon: '🎉' })
   ];
   return {
     start(adapter) {
@@ -336,3 +381,109 @@ const BinkxSetup = (() => {
 const ADS_CSS = `.adsbygoogle,ins.adsbygoogle,[id^='google_ads'],[id*='div-gpt-ad'],[id*='taboola'],[id*='outbrain'],[class*='taboola'],[class*='OUTBRAIN'],
 .ad-slot,.ad-banner,.ad-container,.ad-wrapper,.advert,.advertisement,[aria-label='Advertisement'],[data-ad-slot],[data-google-query-id],
 iframe[src*='doubleclick'],iframe[id^='google_ads_iframe']{display:none!important}`;
+
+/* ---------------- Binkx Link transfers (big files, live progress) ---------------- */
+const linkTransfers = new Map();
+const fmtSize = (b) => b >= 1024 ** 3 ? (b / 1024 ** 3).toFixed(1) + ' GB' : b >= 1024 ** 2 ? (b / 1024 ** 2).toFixed(b >= 100 * 1024 ** 2 ? 0 : 1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB';
+function u8b64(u8) { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); }
+function transfersHtml() {
+  const list = [...linkTransfers.values()].slice(-5).reverse();
+  if (!list.length) return '<div class="link-transfers"></div>';
+  return `<div class="link-transfers">${list.map((t) => {
+    const p = t.size ? Math.round(t.done / t.size * 100) : 0;
+    const label = t.state === 'done' ? (t.dir === 'in' ? 'Saved to Downloads' : 'Sent!') : t.state === 'failed' ? (t.error || 'Didn’t go through — try again') :
+      t.state === 'waiting' ? `Waiting for ${t.peer}…` : `${fmtSize(t.done)} of ${fmtSize(t.size)} · ${p}%`;
+    return `<div class="lt ${t.state}"><span class="lt-ico"><svg><use href="#i-${t.dir === 'in' ? 'download' : 'send'}"/></svg></span>
+      <div class="lt-text"><b>${String(t.name).replace(/</g, '&lt;')}</b><small>${label}</small><i class="lt-bar"><i style="width:${t.state === 'done' ? 100 : p}%"></i></i></div></div>`;
+  }).join('')}</div>`;
+}
+function linkTransfer(t, notifyFn) {
+  const prev = linkTransfers.get(t.tid);
+  linkTransfers.set(t.tid, { ...t });
+  document.querySelectorAll('.link-transfers').forEach((el) => { el.outerHTML = transfersHtml(); });
+  if (prev && prev.state === t.state) return;
+  if (t.state === 'done') notifyFn({ title: t.dir === 'in' ? `${t.name} arrived` : `${t.name} sent`, sub: t.dir === 'in' ? 'Saved to your Downloads' : `Delivered to ${t.peer}`, icon: 'check' });
+  else if (t.state === 'failed') notifyFn({ title: `${t.name} didn’t send`, sub: t.error || 'Check both devices are online and try again', icon: 'warn' });
+  else if (t.dir === 'in' && !prev) notifyFn({ title: `Receiving ${t.name}`, sub: `${fmtSize(t.size)} from ${t.peer}`, icon: 'download' });
+}
+
+/* ---------------- notifications (M3 Expressive, Pixel-style) ----------------
+   Windows: bottom-left with a close button. Android: top of the screen, swipe them away (they fade with your thumb).
+   No timer bar — they quietly leave after 5 seconds (paused while you're touching/hovering them). */
+const BinkxToast = (() => {
+  let box = null, cfg = {};
+  const live = [];
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const mobile = () => cfg.platform === 'android';
+  function ensure() {
+    if (box) return;
+    box = document.createElement('div');
+    box.id = 'toasts';
+    box.className = mobile() ? 'top' : 'bottom-left';
+    document.body.appendChild(box);
+  }
+  const layout = () => cfg.onLayout && cfg.onLayout(box.childElementCount ? box.getBoundingClientRect().bottom + 8 : 0);
+  function show({ title, sub = '', icon = 'info', action = '', onAction = null, timeout } = {}) {
+    ensure();
+    const dupe = live.find((n) => n.title === title && !n.closing);
+    if (dupe) { dupe.restart(); return dupe; }
+    const el = document.createElement('div');
+    el.className = 'toast';
+    el.setAttribute('role', 'status');
+    el.innerHTML = `<span class="t-ico"><svg><use href="#i-${esc(icon)}"/></svg></span>
+      <div class="t-text"><b>${esc(t(title))}</b>${sub ? `<small>${esc(t(sub))}</small>` : ''}</div>
+      ${action ? `<button class="t-act">${esc(t(action))}</button>` : ''}${mobile() ? '' : '<button class="t-x" aria-label="Close"><svg><use href="#i-close"/></svg></button>'}`;
+    mobile() ? box.prepend(el) : box.appendChild(el);
+    const n = { el, title, closing: false };
+    live.push(n);
+    while (live.filter((x) => !x.closing).length > 3) live.find((x) => !x.closing).dismiss();
+    let timer = 0, paused = false;
+    n.restart = () => { clearTimeout(timer); if (!paused) timer = setTimeout(() => n.dismiss(), 5000); };
+    n.dismiss = (fromDrag) => {
+      if (n.closing) return;
+      n.closing = true; clearTimeout(timer);
+      const h = el.offsetHeight;
+      const a = fromDrag
+        ? el.animate([{ opacity: el.style.opacity || 1 }, { opacity: 0 }], { duration: 160, fill: 'forwards' })
+        : el.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: mobile() ? 'translateY(-10px) scale(.96)' : 'translateY(10px) scale(.96)' }], { duration: 220, easing: 'cubic-bezier(.4,0,1,1)', fill: 'forwards' });
+      a.onfinish = () => {
+        el.animate([{ height: h + 'px' }, { height: '0px', marginTop: '0px', marginBottom: '0px', paddingTop: '0px', paddingBottom: '0px' }], { duration: 220, easing: 'cubic-bezier(.3,0,.2,1)', fill: 'forwards' })
+          .onfinish = () => { el.remove(); live.splice(live.indexOf(n), 1); layout(); };
+      };
+    };
+    el.animate([{ opacity: 0, transform: mobile() ? 'translateY(-26px) scale(.9)' : 'translateY(26px) scale(.9)' }, { opacity: 1, transform: 'none' }],
+      { duration: 520, easing: 'cubic-bezier(.34,1.28,.64,1)' });
+    if (action) el.querySelector('.t-act').onclick = (e) => { e.stopPropagation(); n.dismiss(); onAction && onAction(); };
+    const x = el.querySelector('.t-x'); if (x) x.onclick = () => n.dismiss();
+    el.addEventListener('mouseenter', () => { paused = true; clearTimeout(timer); });
+    el.addEventListener('mouseleave', () => { paused = false; n.restart(); });
+    // swipe away: follows your thumb and fades the further you drag
+    let sx = null, sy = 0;
+    el.addEventListener('pointerdown', (e) => {
+      if (!mobile() || e.target.closest('button')) return;
+      sx = e.clientX; sy = e.clientY; paused = true; clearTimeout(timer); el.setPointerCapture(e.pointerId);
+      cfg.haptic && cfg.haptic('tick');
+    });
+    el.addEventListener('pointermove', (e) => {
+      if (sx === null) return;
+      const dx = e.clientX - sx, dy = Math.min(0, e.clientY - sy) + Math.max(0, e.clientY - sy) * 0.25;
+      const d = Math.hypot(dx, dy);
+      el.style.transform = `translate(${dx}px, ${dy}px)`;
+      el.style.opacity = String(Math.max(0, 1 - d / 170));
+    });
+    const end = (e) => {
+      if (sx === null) return;
+      const d = Math.hypot(e.clientX - sx, Math.min(0, e.clientY - sy));
+      sx = null; paused = false;
+      if (d > 70) return n.dismiss(true);
+      el.animate([{ transform: el.style.transform, opacity: el.style.opacity }, { transform: 'none', opacity: 1 }], { duration: 420, easing: 'cubic-bezier(.34,1.28,.64,1)' });
+      el.style.transform = ''; el.style.opacity = '';
+      n.restart();
+    };
+    el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
+    n.restart();
+    requestAnimationFrame(layout);
+    return n;
+  }
+  return { init(c) { cfg = c || {}; }, show };
+})();
