@@ -789,6 +789,19 @@ public class MainActivity extends Activity {
                 } catch (Exception ignored) { }
             });
         }
+        /** factory reset: close every tab, wipe cookies, storage, cache and Binkx's own data, then start fresh at setup */
+        @JavascriptInterface public void factoryReset() {
+            main.post(() -> {
+                for (WebView w : tabs.values()) { pageHost.removeView(w); w.destroy(); }
+                tabs.clear(); ghostTabs.clear(); pageDownloads.clear();
+                CookieManager.getInstance().removeAllCookies(null);
+                CookieManager.getInstance().flush();
+                WebStorage.getInstance().deleteAllData();
+                ui.clearCache(true);
+                getSharedPreferences("binkx", MODE_PRIVATE).edit().clear().apply();
+                ui.evaluateJavascript("try{localStorage.clear()}catch(e){}", v -> main.postDelayed(MainActivity.this::recreate, 300));
+            });
+        }
         @JavascriptInterface public void clearData() {
             main.post(() -> {
                 CookieManager.getInstance().removeAllCookies(null);

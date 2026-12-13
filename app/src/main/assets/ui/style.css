@@ -852,3 +852,32 @@ body { font-size: 15.5px; }
 #omnibox.focused, .ntp-search, .ntp-search:focus-within, .search-field { box-shadow: none !important; }
 #omnibox.focused, .search-field, .ntp-search:focus-within:not(#ntpSearch) { animation: none !important; }
 .ntp-search:focus-within { animation: none; }
+
+/* =========================================================
+   v1.9.2 — tabs page redesign: clean 2-column grid, the page fills each card,
+   floating label at the bottom, small close button, coloured ring for the current tab
+   ========================================================= */
+.sw-grid { grid-auto-rows: max-content; gap: 12px; padding: 4px 12px calc(110px + var(--sb)); }
+.card { display: block; position: relative; height: auto; aspect-ratio: 3 / 4; min-height: 0; border-radius: 26px; overflow: hidden;
+  background: var(--surface-container-high); box-shadow: 0 1px 2px rgba(0,0,0,.08), 0 6px 18px rgba(0,0,0,.12); transform: none; }
+:root.dark .card { box-shadow: 0 0 0 1px rgba(255,255,255,.06), 0 8px 20px rgba(0,0,0,.4); }
+.card.active { box-shadow: 0 0 0 3px var(--tab-c), 0 8px 24px color-mix(in srgb, var(--tab-c) 30%, transparent); }
+.card-body { position: absolute; inset: 0; background: var(--surface-container-high); }
+.card-body .c-shot { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: top; }
+.card-body .c-ntp .wordmark { --wm-h: 30px; }
+.c-empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 0 12px 48px;
+  background: color-mix(in srgb, var(--tab-c) 12%, var(--surface-container-high)); }
+.c-empty .c-big, .c-empty .fav-letter { width: 48px !important; height: 48px !important; border-radius: 14px; position: static; }
+.c-empty span { font-size: 12.5px; font-weight: 600; color: var(--on-surface-variant); max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card-head { position: absolute; left: 8px; right: 8px; bottom: 8px; height: 38px; padding: 0 12px 0 8px; gap: 8px; border-radius: 19px;
+  background: color-mix(in srgb, var(--surface-container-highest) 92%, transparent); color: var(--on-surface); font-weight: 600;
+  box-shadow: 0 2px 8px rgba(0,0,0,.15); backdrop-filter: blur(10px); z-index: 2; }
+.card.active .card-head { background: var(--tab-c); color: #fff; }
+.card-head .c-title { font-size: 12.5px; font-weight: 600; }
+.card-head .c-ico { width: 20px; height: 20px; border-radius: 6px; flex-shrink: 0; position: static; object-fit: contain; }
+.card-head .flower path { fill: var(--tab-c); }
+.card.active .card-head .flower path { fill: #fff; }
+.card > .c-x { position: absolute; top: 8px; right: 8px; z-index: 3; width: 32px; height: 32px; border-radius: 16px; display: grid; place-items: center;
+  background: color-mix(in srgb, var(--surface-container-highest) 88%, transparent); color: var(--on-surface); box-shadow: 0 2px 6px rgba(0,0,0,.18); backdrop-filter: blur(8px); }
+.card > .c-x svg { width: 15px; height: 15px; }
+.card.ghost .card-head { background: rgba(59,42,92,.92); color: #efe6ff; }

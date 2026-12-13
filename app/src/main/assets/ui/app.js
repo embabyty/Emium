@@ -1037,7 +1037,7 @@ function cascadeCards(card, rect, opening) {
 function updateCardThumb(tab) {
   const card = [...$('#swGrid').children].find((c) => c.dataset.id === String(tab.id));
   const body = card && card.querySelector('.card-body');
-  if (body && tab.thumb) body.innerHTML = `<img src="${tab.thumb}" alt="">`;
+  if (body && tab.thumb) body.innerHTML = `<img class="c-shot" src="${tab.thumb}" alt="">`;
 }
 function setSwitcherMode(ghost) {
   switcherGhost = ghost;
@@ -1072,9 +1072,14 @@ function renderSwitcher() {
     c.dataset.id = t.id;
     c.style.setProperty('--tab-c', tt.primary); c.style.setProperty('--tab-container', tt.container); c.style.setProperty('--tab-on', tt.onContainer);
     c.style.animation = 'none';
-    c.innerHTML = `<div class="card-head">${t.ghost ? '<svg class="flower"><use href="#i-ghost"/></svg>' : `<svg class="flower" viewBox="0 0 100 100"><path d="${FLOWER}"/></svg>`}
-        <span class="c-title">${esc(t.title)}</span><button class="c-x" aria-label="Close tab"><svg><use href="#i-close"/></svg></button></div>
-      <div class="card-body">${t.url && t.thumb ? `<img src="${t.thumb}" alt="">` : t.ghost ? '<div class="c-ghost"><svg><use href="#i-ghost"/></svg></div>' : `<div class="c-ntp"><div class="wordmark">${wordmarkHtml(false)}</div></div>`}</div>`;
+    // v1.9.2: the page preview fills the card; a floating label (site icon + title) sits at the bottom, close button top-right
+    const icon = t.ghost ? '<svg class="c-ico"><use href="#i-ghost"/></svg>' : t.url ? `<img class="c-ico" src="${esc(faviconFor(t.url))}" alt="">` : `<svg class="c-ico flower" viewBox="0 0 100 100"><path d="${FLOWER}"/></svg>`;
+    c.innerHTML = `<div class="card-body">${t.url && t.thumb ? `<img class="c-shot" src="${t.thumb}" alt="">`
+        : t.ghost ? '<div class="c-ghost"><svg><use href="#i-ghost"/></svg></div>'
+        : t.url ? `<div class="c-empty"><img class="c-big" src="${esc(faviconFor(t.url))}" alt=""><span>${esc(hostOf(t.url))}</span></div>`
+        : `<div class="c-ntp"><div class="wordmark">${wordmarkHtml(false)}</div></div>`}</div>
+      <div class="card-head">${icon}<span class="c-title">${esc(t.title)}</span></div>
+      <button class="c-x" aria-label="Close tab"><svg><use href="#i-close"/></svg></button>`;
     c.querySelector('.c-x').onclick = (e) => { e.stopPropagation(); flingCard(c, t, 1); };
     c.addEventListener('click', () => { haptic('tap'); closeSwitcher(t); });
     swipeToClose(c, t);
@@ -1321,6 +1326,7 @@ let panelFilter = '';
 function renderPanel() {
   const body = $('#panelBody');
   $('#panelTitle').textContent = PANEL_TITLES[panelKind] || '';
+  $('#panel').classList.toggle('link-mode', panelKind === 'share');
   body.innerHTML = '';
   const f = panelFilter.toLowerCase();
   const match = (x) => !f || (x.title || '').toLowerCase().includes(f) || x.url.toLowerCase().includes(f);
@@ -1415,6 +1421,14 @@ function renderPanel() {
     renderSettings(body);
     langCard(body, settings, (code) => { saveSettings(); setLanguage(code); renderPanel(); });
     body.prepend(body.lastElementChild); // language first
+    resetCard(body, async () => {
+      const prev = account && account.sub;
+      const ok = await new Promise((res) => { signInWaiter = (r) => { signInWaiter = null; res(r); }; N.signIn ? N.signIn() : res(false); });
+      if (!ok || !account || (prev && account.sub !== prev)) return false;
+      try { localStorage.clear(); } catch (e) {}
+      N.factoryReset();
+      return true;
+    });
     legalCard(body, ' through Android System WebView');
     settingsNav(body, body);
   }

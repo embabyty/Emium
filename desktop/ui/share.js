@@ -27,8 +27,20 @@ window.BinkxShare = (() => {
   async function decrypt(bytes) {
     return new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes.slice(0, 12) }, key, bytes.slice(12)));
   }
-  const sealJson = async (obj) => b64(await encrypt(enc.encode(JSON.stringify(obj))));
-  const openJson = async (s) => JSON.parse(dec.decode(await decrypt(unb64(s))));
+  const zip = async (u8, mode) => {
+    if (!window.CompressionStream) return u8;
+    const st = new Blob([u8]).stream().pipeThrough(mode === 'c' ? new CompressionStream('deflate-raw') : new DecompressionStream('deflate-raw'));
+    return new Uint8Array(await new Response(st).arrayBuffer());
+  };
+  const sealJson = async (obj) => {
+    const raw = enc.encode(JSON.stringify(obj));
+    const z = await zip(raw, 'c');
+    return (z !== raw ? 'z' : '') + b64(await encrypt(z));
+  };
+  const openJson = async (s) => {
+    if (s[0] === 'z') return JSON.parse(dec.decode(await zip(await decrypt(unb64(s.slice(1))), 'd')));
+    return JSON.parse(dec.decode(await decrypt(unb64(s))));
+  };
 
   function remember(id) {
     seenIds.add(id);
@@ -79,6 +91,12 @@ window.BinkxShare = (() => {
     pc.addEventListener('icegatheringstatechange', () => { if (pc.iceGatheringState === 'complete') { clearTimeout(t); res(); } });
   });
   const report = (o) => opts.onTransfer && opts.onTransfer(o);
+  // trim the connection info to what's needed (IPv4 UDP routes only) so it always fits in one relay message
+  const slim = (sdp) => sdp.split('\r\n').filter((l) => {
+    if (!l.startsWith('a=candidate:')) return l !== '';
+    const f = l.split(' ');
+    return (f[2] || '').toLowerCase() === 'udp' && !(f[4] || '').includes(':'); // UDP + IPv4 (or same-network .local) only
+  }).join('\r\n') + '\r\n';
   async function sendBig(file, to) {
     const tid = crypto.getRandomValues(new Uint32Array(2)).join('');
     const pc = new RTCPeerConnection({ iceServers: ICE });
@@ -104,7 +122,7 @@ window.BinkxShare = (() => {
     pc.onconnectionstatechange = () => { if (pc.connectionState === 'failed') { info.state = 'failed'; report(info); } };
     await pc.setLocalDescription(await pc.createOffer());
     await waitIce(pc);
-    await publish({ type: 'rtc', sub: 'offer', tid, to, sdp: pc.localDescription.sdp, name: info.name, size: file.size, mime: file.type || 'application/octet-stream' });
+    await publish({ type: 'rtc', sub: 'offer', tid, to, sdp: slim(pc.localDescription.sdp), name: info.name, size: file.size, mime: file.type || 'application/octet-stream' });
     setTimeout(() => { if (info.state === 'waiting') { info.state = 'failed'; info.error = 'Your other device didn’t answer — is Binkx open on it?'; report(info); pc.close(); } }, 60000);
   }
   async function onRtc(d) {
@@ -136,7 +154,7 @@ window.BinkxShare = (() => {
     await pc.setRemoteDescription({ type: 'offer', sdp: d.sdp });
     await pc.setLocalDescription(await pc.createAnswer());
     await waitIce(pc);
-    await publish({ type: 'rtc', sub: 'answer', tid: d.tid, to: d.from, sdp: pc.localDescription.sdp });
+    await publish({ type: 'rtc', sub: 'answer', tid: d.tid, to: d.from, sdp: slim(pc.localDescription.sdp) });
   }
 
   function connect() {

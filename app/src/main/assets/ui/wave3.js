@@ -386,20 +386,30 @@ iframe[src*='doubleclick'],iframe[id^='google_ads_iframe']{display:none!importan
 const linkTransfers = new Map();
 const fmtSize = (b) => b >= 1024 ** 3 ? (b / 1024 ** 3).toFixed(1) + ' GB' : b >= 1024 ** 2 ? (b / 1024 ** 2).toFixed(b >= 100 * 1024 ** 2 ? 0 : 1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB';
 function u8b64(u8) { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); }
+// finished sends move into a "Sent" folder so the main Link page only shows what's happening right now
+let linkSent = []; try { linkSent = JSON.parse(localStorage.getItem('binkx:link-sent') || '[]'); } catch (e) {}
+const ltRow = (t) => {
+  const p = t.size ? Math.round(t.done / t.size * 100) : 0;
+  const label = t.state === 'done' ? (t.dir === 'in' ? 'Saved to Downloads' : `Sent to ${t.peer || 'your device'}`) : t.state === 'failed' ? (t.error || 'Didn’t go through — try again') :
+    t.state === 'waiting' ? `Waiting for ${t.peer}…` : `${fmtSize(t.done)} of ${fmtSize(t.size)} · ${p}%`;
+  return `<div class="lt ${t.state}"><span class="lt-ico"><svg><use href="#i-${t.dir === 'in' ? 'download' : t.state === 'done' ? 'check' : 'send'}"/></svg></span>
+    <div class="lt-text"><b>${String(t.name).replace(/</g, '&lt;')}</b><small>${label}${t.at ? ` · ${new Date(t.at).toLocaleDateString()}` : ''}</small><i class="lt-bar"><i style="width:${t.state === 'done' ? 100 : p}%"></i></i></div></div>`;
+};
 function transfersHtml() {
-  const list = [...linkTransfers.values()].slice(-5).reverse();
-  if (!list.length) return '<div class="link-transfers"></div>';
-  return `<div class="link-transfers">${list.map((t) => {
-    const p = t.size ? Math.round(t.done / t.size * 100) : 0;
-    const label = t.state === 'done' ? (t.dir === 'in' ? 'Saved to Downloads' : 'Sent!') : t.state === 'failed' ? (t.error || 'Didn’t go through — try again') :
-      t.state === 'waiting' ? `Waiting for ${t.peer}…` : `${fmtSize(t.done)} of ${fmtSize(t.size)} · ${p}%`;
-    return `<div class="lt ${t.state}"><span class="lt-ico"><svg><use href="#i-${t.dir === 'in' ? 'download' : 'send'}"/></svg></span>
-      <div class="lt-text"><b>${String(t.name).replace(/</g, '&lt;')}</b><small>${label}</small><i class="lt-bar"><i style="width:${t.state === 'done' ? 100 : p}%"></i></i></div></div>`;
-  }).join('')}</div>`;
+  const live = [...linkTransfers.values()].filter((t) => !(t.dir === 'out' && t.state === 'done')).slice(-5).reverse();
+  return `<div class="link-transfers">${live.map(ltRow).join('')}
+    ${linkSent.length ? `<details class="link-sent"><summary><span class="ls-ico"><svg><use href="#i-folder"/></svg></span><b>Sent</b><small>${linkSent.length} file${linkSent.length === 1 ? '' : 's'}</small><svg class="ls-chev"><use href="#i-down"/></svg></summary>
+      <div class="ls-list">${linkSent.slice(0, 30).map(ltRow).join('')}</div></details>` : ''}</div>`;
 }
+// small files sent through the relay also land in the Sent folder
+function linkNoteSent(name, size, peer) { linkTransfer({ tid: 'r' + Date.now(), dir: 'out', name, size, done: size, state: 'done', peer }, () => {}); }
 function linkTransfer(t, notifyFn) {
   const prev = linkTransfers.get(t.tid);
   linkTransfers.set(t.tid, { ...t });
+  if (t.dir === 'out' && t.state === 'done' && !(prev && prev.state === 'done')) {
+    linkSent.unshift({ ...t, at: Date.now() }); linkSent = linkSent.slice(0, 30);
+    try { localStorage.setItem('binkx:link-sent', JSON.stringify(linkSent)); } catch (e) {}
+  }
   document.querySelectorAll('.link-transfers').forEach((el) => { el.outerHTML = transfersHtml(); });
   if (prev && prev.state === t.state) return;
   if (t.state === 'done') notifyFn({ title: t.dir === 'in' ? `${t.name} arrived` : `${t.name} sent`, sub: t.dir === 'in' ? 'Saved to your Downloads' : `Delivered to ${t.peer}`, icon: 'check' });
@@ -487,3 +497,38 @@ const BinkxToast = (() => {
   }
   return { init(c) { cfg = c || {}; }, show };
 })();
+// small files sent via the relay also get filed under "Sent"
+if (window.BinkxShare) {
+  const _sendFile = BinkxShare.sendFile;
+  BinkxShare.sendFile = async function (file, to = 'all') {
+    const r = await _sendFile.call(this, file, to);
+    if (file.size <= 12 * 1024 * 1024) { const d = BinkxShare.devices().find((x) => x.id === to); linkNoteSent(file.name || 'file', file.size, d ? d.name : 'your devices'); }
+    return r;
+  };
+}
+
+/* ---------------- factory reset (confirmed by signing in with Google) ---------------- */
+function resetCard(body, run) {
+  const c = document.createElement('div');
+  c.className = 'set-card reset-card';
+  c.innerHTML = `<h3>Factory reset</h3><p>Puts Binkx back to how it was the day you installed it: deletes your history, tabs, bookmarks, cookies and settings, signs you out and starts setup again. You’ll need to sign in with Google to confirm it’s you.</p>
+    <div class="btn-row"><button class="btn danger">Reset Binkx</button></div>`;
+  c.querySelector('button').onclick = () => {
+    const el = document.createElement('div');
+    el.className = 'pp-sheet';
+    el.innerHTML = `<div class="pp-card reset"><div class="pp-body"><div class="rs-ico">⚠️</div><h2>Reset Binkx?</h2>
+      <p>This can’t be undone. Everything on <b>this device</b> is wiped and Binkx restarts at setup. Your other devices aren’t touched.</p></div>
+      <div class="rs-btns"><button class="pp-close rs-cancel">Cancel</button><button class="pp-close rs-go"><b>G</b> Sign in to reset</button></div></div>`;
+    document.body.appendChild(el);
+    el.querySelector('.pp-card').animate([{ transform: 'translateY(30px) scale(.95)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 460, easing: 'cubic-bezier(.34,1.25,.64,1)' });
+    const close = () => el.remove();
+    el.querySelector('.rs-cancel').onclick = close;
+    el.querySelector('.rs-go').onclick = async () => {
+      const go = el.querySelector('.rs-go');
+      go.disabled = true; go.textContent = 'Waiting for Google…';
+      const ok = await run().catch(() => false);
+      if (!ok) { go.disabled = false; go.innerHTML = '<b>G</b> Try again'; el.querySelector('.pp-body p').textContent = 'That didn’t match the Google account signed in to Binkx, so nothing was reset.'; }
+    };
+  };
+  body.appendChild(c);
+}

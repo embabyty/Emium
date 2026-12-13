@@ -1112,3 +1112,8 @@ body.html-fullscreen #stage::after { display: none; }
 .claude-btn { background: var(--ai-bg, #f6e7df) !important; color: var(--ai-fg, #c15f3c) !important; gap: 8px; padding-left: 5px; }
 .claude-btn:hover { filter: brightness(1.08); }
 .claude-btn .ai-badge { border-radius: 50%; background: rgba(255,255,255,.16); }
+/* download button: progress ring sits exactly around the arrow */
+#downloadsBtn { position: relative; overflow: visible; }
+#downloadsBtn .dl-ring { position: absolute; left: 50%; top: 50%; width: 36px; height: 36px; margin: -18px 0 0 -18px; inset: auto; transform: rotate(-90deg); }
+#downloadsBtn > svg:first-child { position: relative; z-index: 1; }
+.brand-blob, .brand-blob.pop, .brand-b { animation: none !important; transform: none !important; } /* logo stays perfectly still */

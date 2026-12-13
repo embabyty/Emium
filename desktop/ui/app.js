@@ -1355,6 +1355,16 @@ function renderTray(filter = '') {
     renderSettings(body);
     langCard(body, settings, (code) => { saveSettings(); setLanguage(code); renderTray(); });
     body.prepend(body.lastElementChild);
+    resetCard(body, async () => {
+      const prevAcc = account, prev = account && account.sub;
+      account = null; // require a fresh Google sign-in, even if you're already signed in
+      await signIn();
+      for (let i = 0; i < 240 && !account; i++) await new Promise((r) => setTimeout(r, 500)); // wait for Google (up to 2 min)
+      if (!account || (prev && account.sub !== prev)) { account = prevAcc; return false; }
+      try { localStorage.clear(); } catch (e) {}
+      await api.factoryReset();
+      return true;
+    });
     legalCard(body, ' through Electron');
     settingsNav(body, body.scrollHeight > body.clientHeight || getComputedStyle(body).overflowY !== 'visible' ? body : body.parentElement); }
 }
@@ -1722,7 +1732,6 @@ function openMenu() {
     'zoom',
     ['search', 'Find in page', 'Ctrl+F', openFind],
     ['fullscreen', 'Full screen', 'F11', () => api.fullscreen()],
-    ['code', 'Developer tools', 'F12', openDevtools],
     'sep',
     ['settings', 'Settings', 'Ctrl+,', () => openTray('settings')]
   ];
@@ -2096,6 +2105,7 @@ function signOut() {
 const timeAgo = (t) => { const s = (Date.now() - t) / 1000; return s < 60 ? 'just now' : s < 3600 ? Math.floor(s / 60) + ' min ago' : s < 86400 ? Math.floor(s / 3600) + ' h ago' : Math.floor(s / 86400) + ' d ago'; };
 function renderAcct() {
   const pop = $('#acctpop');
+  pop.classList.add('link-mode');
   if (!account) {
     pop.innerHTML = `<div class="ap-hero"><div class="ap-blob"><svg viewBox="0 0 100 100"><path d="${SHAPES[2]}"/></svg><svg class="ap-ico"><use href="#i-send"/></svg></div>
       <h3>Binkx Link</h3><p>Sign in with Google on your laptop and phone to send tabs, text and files between them — instantly, end-to-end encrypted.</p>

@@ -437,6 +437,14 @@ async function ghGate() {
 }
 app.on('browser-window-focus', () => { if (Date.now() - ghLastCheck > 30 * 60e3) ghGate(); });
 ipcMain.handle('gh:check', () => ghLatest());
+// factory reset: wipe every bit of browsing data + Binkx's own storage, then restart into setup
+ipcMain.handle('factory-reset', async () => {
+  for (const s of [session.defaultSession, session.fromPartition(PARTITION), session.fromPartition('ghost')]) {
+    try { await s.clearStorageData(); await s.clearCache(); await s.clearAuthCache(); } catch (e) { /* keep going */ }
+  }
+  try { fs.rmSync(path.join(app.getPath('userData'), 'updates'), { recursive: true, force: true }); } catch (e) {}
+  app.relaunch(); app.exit(0);
+});
 // Binkx Link: big incoming files stream straight into Downloads (never held in memory)
 const linkFiles = new Map();
 ipcMain.handle('link:open', (_e, name) => {
