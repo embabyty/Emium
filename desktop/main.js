@@ -67,7 +67,7 @@ function createWindow() {
   });
   try { win.setIcon(ICON); } catch {}
   win.loadFile(path.join(APP_DIR, 'ui', 'index.html'));
-  win.webContents.once('did-finish-load', () => setTimeout(() => ghGate(), 1200)); // update gate on launch
+  win.webContents.once('did-finish-load', () => { setTimeout(() => ghGate(), 1200); if (startFile) setTimeout(() => send('file:open', startFile), 700); }); // update gate on launch + opened file
 
   win.webContents.on('console-message', (e, level, message, line, sourceId) => {
     const lvl = typeof e.level === 'string' ? e.level : level;
@@ -199,7 +199,18 @@ const BLOCKLIST = [
   'casalemedia.com', 'moatads.com', 'adform.net', 'smartadserver.com', 'yieldmo.com', 'teads.tv', 'zedo.com',
   'popads.net', 'propellerads.com', 'hotjar.com', 'mouseflow.com', 'adcolony.com', 'media.net', 'bidswitch.net',
   'sharethrough.com', '33across.com', 'indexww.com', 'contextweb.com', 'lijit.com', 'sovrn.com', 'gumgum.com',
-  'analytics.tiktok.com', 'ads.linkedin.com', 'bat.bing.com', 'clarity.ms'
+  'analytics.tiktok.com', 'ads.linkedin.com', 'bat.bing.com', 'clarity.ms', 'unityads.unity3d.com', 'applovin.com',
+  'adsafeprotected.com', 'doubleverify.com', 'imasdk.googleapis.com', 'pagead2.googlesyndication.com', 'securepubads.g.doubleclick.net',
+  'ads.yahoo.com', 'advertising.com', 'yieldlab.net', 'smartclip.net', 'spotxchange.com', 'spotx.tv', 'springserve.com', 'tremorhub.com',
+  'triplelift.com', '3lift.com', 'undertone.com', 'revcontent.com', 'mgid.com', 'adblade.com', 'zergnet.com', 'nativo.com', 'kargo.com',
+  'onetag-sys.com', 'emxdgt.com', 'districtm.io', 'adtech.com', 'adtechus.com', 'everesttech.net', 'demdex.net', 'omtrdc.net',
+  'krxd.net', 'bluekai.com', 'exelator.com', 'rlcdn.com', 'agkn.com', 'mathtag.com', 'turn.com', 'tapad.com', 'crwdcntrl.net',
+  'adroll.com', 'perfectaudience.com', 'steelhousemedia.com', 'quantcount.com', 'chartbeat.com', 'parsely.com', 'newrelic.com',
+  'segment.io', 'mixpanel.com', 'amplitude.com', 'fullstory.com', 'inspectlet.com', 'luckyorange.com', 'crazyegg.com',
+  'pixel.facebook.com', 'ads.pinterest.com', 'ct.pinterest.com', 'analytics.twitter.com',
+  'static.ads-twitter.com', 'sc-static.net', 'tr.snapchat.com', 'ads.reddit.com', 'events.redditmedia.com', 'adsymptotic.com',
+  'pubmine.com', 'ezoic.net', 'ezojs.com', 'mediavine.com', 'adthrive.com', 'raptive.com', 'freestar.io', 'pubnation.com',
+  'admanmedia.com', 'adkernel.com', 'adition.com', 'serving-sys.com', 'flashtalking.com', 'innovid.com', 'eyeota.net', 'id5-sync.com'
 ];
 const isBlocked = (url) => {
   try {
@@ -383,6 +394,13 @@ ipcMain.handle('update:install', (_e, zipPath) => {
   try { return updater.installUpdate(zipPath, app.getPath('userData'), VERSION); }
   catch (err) { log('Update failed:', err.stack); return { ok: false, reason: err.message }; }
 });
+// ---- open .html files with Binkx (double-click in Explorer / "Open with") ----
+function fileArg(argv) {
+  const f = (argv || []).slice(1).find((a) => /\.(x?html?|svg|pdf)$/i.test(a) && fs.existsSync(a));
+  return f ? require('url').pathToFileURL(path.resolve(f)).href : null;
+}
+const startFile = fileArg(process.argv);
+
 // ---- GitHub releases: update alerts + one-click silent install ----
 const GH_LATEST = 'https://api.github.com/repos/oscarowkr/Binkx-Browser/releases/latest';
 const newerThan = (a, b) => {
@@ -480,7 +498,10 @@ app.on('before-quit', (e) => {
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
+  app.on('second-instance', (_e, argv) => {
+    if (win) { if (win.isMinimized()) win.restore(); win.focus(); }
+    const f = fileArg(argv); if (f) send('file:open', f);
+  });
   // look like normal Chrome to websites
   app.userAgentFallback = app.userAgentFallback
     .replace(/ Electron\/\S+/, '')

@@ -129,7 +129,34 @@ public class MainActivity extends Activity {
     private volatile boolean adblock = false;
     private boolean desktopMode = false;
     private boolean pageDark = false;
+    private boolean adblockStrict = false;
     private String pendingUpdateUrl = null;
+    private String pendingWidget = null;
+
+    // Chromebooks / keyboards: browser shortcuts work even while a web page has focus
+    @Override
+    public boolean dispatchKeyEvent(android.view.KeyEvent e) {
+        if (e.getAction() == android.view.KeyEvent.ACTION_DOWN && e.isCtrlPressed() && uiReady) {
+            String k = null;
+            switch (e.getKeyCode()) {
+                case android.view.KeyEvent.KEYCODE_T: k = e.isShiftPressed() ? "reopen" : "newtab"; break;
+                case android.view.KeyEvent.KEYCODE_N: k = e.isShiftPressed() ? "ghost" : "newtab"; break;
+                case android.view.KeyEvent.KEYCODE_W: k = "close"; break;
+                case android.view.KeyEvent.KEYCODE_L: case android.view.KeyEvent.KEYCODE_K: k = "search"; break;
+                case android.view.KeyEvent.KEYCODE_R: k = "reload"; break;
+                case android.view.KeyEvent.KEYCODE_D: k = "bookmark"; break;
+                case android.view.KeyEvent.KEYCODE_H: k = "history"; break;
+                case android.view.KeyEvent.KEYCODE_J: k = "downloads"; break;
+                case android.view.KeyEvent.KEYCODE_TAB: k = e.isShiftPressed() ? "prevtab" : "nexttab"; break;
+            }
+            if (k != null) { send("key", obj("k", k)); return true; }
+        }
+        if (e.getAction() == android.view.KeyEvent.ACTION_DOWN && e.isAltPressed() && uiReady) {
+            if (e.getKeyCode() == android.view.KeyEvent.KEYCODE_DPAD_LEFT) { send("key", obj("k", "back")); return true; }
+            if (e.getKeyCode() == android.view.KeyEvent.KEYCODE_DPAD_RIGHT) { send("key", obj("k", "forward")); return true; }
+        }
+        return super.dispatchKeyEvent(e);
+    }
     // looks along the bottom strip of the page for fixed/sticky things you can tap (bottom nav bars, cookie buttons, chat bubbles…)
     private static final String PROBE_JS = "(()=>{try{const H=innerHeight,W=innerWidth,Z=__ZONE__;"
             + "const tap=e=>e.closest('a,button,input,select,textarea,label,summary,[role=button],[role=tab],[role=link],[onclick],[tabindex]');"
@@ -194,6 +221,7 @@ public class MainActivity extends Activity {
         setupUi();
         root.addView(ui, new FrameLayout.LayoutParams(MATCH, MATCH));
         setContentView(root);
+        pendingWidget = getIntent() == null ? null : getIntent().getStringExtra("binkxWidget");
         Updates.schedule(this);
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
             requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 9);
@@ -220,6 +248,8 @@ public class MainActivity extends Activity {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         if (intent.getBooleanExtra("binkxUpdate", false)) { if (uiReady) send("openUpdate", new JSONObject()); return; }
+        String widget = intent.getStringExtra("binkxWidget");
+        if (widget != null) { if (uiReady) send("widget", obj("what", widget)); else pendingWidget = widget; return; }
         String target = openTargetFrom(intent);
         if (target == null) return;
         if (uiReady) send("open", obj("url", target));
@@ -516,6 +546,7 @@ public class MainActivity extends Activity {
                 send("dark", obj("on", isNight()));
                 if (pendingOpen != null) { send("open", obj("url", pendingOpen)); pendingOpen = null; }
                 if (pendingShare != null) { send("shareIn", pendingShare); pendingShare = null; }
+                if (pendingWidget != null) { send("widget", obj("what", pendingWidget)); pendingWidget = null; }
             });
         }
         /** -> event "update" {current, version, apk, notes, newer} (or {offline:true}) */
@@ -688,6 +719,7 @@ public class MainActivity extends Activity {
                 try {
                     JSONObject o = new JSONObject(json);
                     adblock = o.optBoolean("adblock", false);
+                    adblockStrict = o.optBoolean("adblockStrict", false);
                     int tz = Math.max(50, Math.min(200, o.optInt("textZoom", 100)));
                     if (tz != textZoom) {
                         textZoom = tz;
@@ -933,6 +965,7 @@ public class MainActivity extends Activity {
             send("loading", obj("id", id, "on", true, "url", url));
         }
         @Override public void onPageFinished(WebView view, String url) {
+            if (adblock && adblockStrict) view.evaluateJavascript(AdBlock.COSMETIC_JS, null);
             send("loading", obj("id", id, "on", false, "url", url));
             sendNav(id, view, url);
         }

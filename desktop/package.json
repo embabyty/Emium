@@ -56,6 +56,19 @@
       "buildResources": "build",
       "output": "dist"
     },
-    "copyright": "\u00a9 OWKR"
+    "copyright": "\u00a9 OWKR",
+    "fileAssociations": [
+      {
+        "ext": [
+          "html",
+          "htm",
+          "xhtml"
+        ],
+        "name": "HTML document",
+        "description": "Web page",
+        "role": "Viewer",
+        "icon": "assets/icon.ico"
+      }
+    ]
   }
 }

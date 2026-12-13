@@ -248,7 +248,7 @@ const settings = Object.assign({
   startup: 'continue',      // continue | newtab | page
   startupUrl: '',
   showHome: false,
-  showClaude: true,
+  showClaude: true, ai: 'chatneo', lang: 'en', fest: 'auto', adblockStrict: false,
   compact: false,
   motion: 'bouncy',         // bouncy | subtle | off
   ntpGreeting: true,
@@ -758,6 +758,7 @@ function wireWebview(tab, wv) {
   const isActive = () => tab.id === activeId;
   wv.addEventListener('dom-ready', () => {
     tab.ready = true;
+    if (settings.adblock && settings.adblockStrict) { try { wv.insertCSS(ADS_CSS); } catch (e) {} }
     if (tab.zoom) guest(tab, (w) => w.setZoomLevel(tab.zoom));
     if (isActive()) updateChrome();
   });
@@ -1350,7 +1351,12 @@ function renderTray(filter = '') {
 
   if (kind === 'downloads') { closeTray(); openDownloads(); return; }
 
-  if (kind === 'settings') { renderSettings(body); settingsNav(body, body.scrollHeight > body.clientHeight || getComputedStyle(body).overflowY !== 'visible' ? body : body.parentElement); }
+  if (kind === 'settings') {
+    renderSettings(body);
+    langCard(body, settings, (code) => { saveSettings(); setLanguage(code); renderTray(); });
+    body.prepend(body.lastElementChild);
+    legalCard(body, ' through Electron');
+    settingsNav(body, body.scrollHeight > body.clientHeight || getComputedStyle(body).overflowY !== 'visible' ? body : body.parentElement); }
 }
 
 function renderSettings(body) {
@@ -1411,7 +1417,7 @@ function renderSettings(body) {
   you.querySelector('input').addEventListener('input', (e) => { settings.name = e.target.value.trim(); saveSettings(); renderNtp(); });
 
   // Account
-  const ac = section('Account & Binkx Share', 'Sign in with Google to send tabs, text and files between your Binkx devices.');
+  const ac = section('Account & Binkx Link', 'Sign in with Google to send tabs, text and files between your Binkx devices.');
   ac.insertAdjacentHTML('beforeend', account
     ? `<div class="about"><img src="${esc(account.picture || '')}" alt="" referrerpolicy="no-referrer" style="border-radius:50%"><div><b>${esc(account.name)}</b><br><span>${esc(account.email || '')}</span></div></div>
        <div class="btn-row"><button class="btn tonal" data-a="out">Sign out</button></div>`
@@ -1444,7 +1450,9 @@ function renderSettings(body) {
   switchRow(look, 'oled', 'OLED black', 'Pure black in dark mode — easy on your eyes (and battery) at night', () => themeSwap(applyMode));
   segRow(look, 'Animations', 'motion', [['bouncy', 'Smooth'], ['off', 'Off']], (v) => applyMotion(v));
   switchRow(look, 'compact', 'Compact mode', 'Slimmer tabs and toolbar', applyLook);
-  switchRow(look, 'showClaude', 'Show Claude button', 'Pinned in the toolbar', applyLook);
+  switchRow(look, 'showClaude', 'Show AI button', 'Your pinned AI, one click away in the toolbar', applyLook);
+  segRow(look, 'Holiday logos', 'fest', [['auto', 'Auto'], ['xmas', 'Christmas'], ['newyear', 'New Year'], ['off', 'Off']], () => applyHoliday(settings.fest));
+  aiCard(body, settings, () => { saveSettings(); renderAIButton(); toast(`${pinnedAI(settings).name} is your AI`); });
   switchRow(look, 'showHome', 'Show home button', '', applyLook);
   switchRow(look, 'bookmarkBar', 'Show bookmarks bar', '', applyLook);
 
@@ -1494,6 +1502,7 @@ function renderSettings(body) {
   api.appInfo && api.appInfo().then((info) => {
     if (info && info.blocked) adRow.querySelector('.sr-sub').textContent += ` · ${info.blocked} blocked so far`;
   }).catch(() => {});
+  switchRow(pr, 'adblockStrict', 'Advanced blocking', 'Also hides ad boxes and sponsored bits left on the page');
   switchRow(pr, 'blockPopups', 'Block pop-up windows', 'Some “Sign in with…” buttons need pop-ups');
   switchRow(pr, 'dnt', 'Ask sites not to track me', 'Sends “Do Not Track” — sites can ignore it');
   switchRow(pr, 'clearOnExit', 'Clear history & cookies when I quit', 'You’ll be signed out of sites each time');
@@ -1829,12 +1838,21 @@ $('#maxBtn').onclick = () => api.maximize();
 $('#homeBtn').onclick = () => goHome();
 // Claude button: jump to an open Claude tab, or open a new one
 const isClaude = (u) => { try { return /(^|\.)claude\.ai$/.test(new URL(u).hostname); } catch { return false; } };
+// the AI button wears your pinned AI's colours + logo (ChatNeo by default)
+function renderAIButton() {
+  const ai = pinnedAI(settings), b = $('#claudeBtn');
+  b.style.setProperty('--ai-bg', ai.bg); b.style.setProperty('--ai-fg', ai.fg);
+  b.innerHTML = `${aiBadgeHtml(ai, 22)}<span>${ai.name}</span>`;
+  b.title = `Open ${ai.name}`;
+}
+renderAIButton();
 $('#claudeBtn').onclick = () => {
-  const open = tabs.find((t) => t.url && isClaude(t.url));
+  const ai = pinnedAI(settings);
+  const open = tabs.find((t) => t.url && isAIUrl(t.url, ai));
   if (open) activate(open.id);
-  else createTab('https://claude.ai/new', { after: activeTab() });
+  else createTab(ai.url, { after: activeTab() });
 };
-$('#claudeBtn').addEventListener('auxclick', (e) => { if (e.button === 1) createTab('https://claude.ai/new', { background: true }); });
+$('#claudeBtn').addEventListener('auxclick', (e) => { if (e.button === 1) createTab(pinnedAI(settings).url, { background: true }); });
 $('#closeBtn').onclick = async () => {
   if (settings.confirmClose && tabs.length > 2 &&
       !(await ask(`Close ${tabs.length} tabs?`, settings.startup === 'continue' ? 'They’ll reopen next time you start Binkx.' : 'Your open tabs will be closed.', 'Close Binkx', 'Cancel'))) return;
@@ -2003,7 +2021,7 @@ function paintAcctBtn() {
   if (account && account.picture) b.innerHTML = `<img src="${esc(account.picture)}" alt="" referrerpolicy="no-referrer"><span class="acct-dot ${shareStatus}"></span>`;
   else if (account) b.innerHTML = `<span class="acct-letter">${esc((account.name || '?')[0].toUpperCase())}</span><span class="acct-dot ${shareStatus}"></span>`;
   else b.innerHTML = '<svg><use href="#i-person"/></svg>';
-  b.title = account ? `${account.name} · Binkx Share ${shareStatus}` : 'Sign in to Binkx';
+  b.title = account ? `${account.name} · Binkx Link ${shareStatus}` : 'Sign in to Binkx';
   const img = b.querySelector('img');
   if (img) img.onerror = () => { img.replaceWith(Object.assign(document.createElement('span'), { className: 'acct-letter', textContent: (account.name || '?')[0].toUpperCase() })); };
 }
@@ -2057,7 +2075,7 @@ async function signIn() {
   account = p;
   store.set('account', account);
   paintAcctBtn();
-  notify({ title: `Signed in as ${p.name}`, sub: 'Binkx Share is on', icon: 'check' });
+  notify({ title: `Signed in as ${p.name}`, sub: 'Binkx Link is on', icon: 'check' });
   startShare();
   if (acctOpen) renderAcct();
 }
@@ -2076,7 +2094,7 @@ function renderAcct() {
   const pop = $('#acctpop');
   if (!account) {
     pop.innerHTML = `<div class="ap-hero"><div class="ap-blob"><svg viewBox="0 0 100 100"><path d="${SHAPES[2]}"/></svg><svg class="ap-ico"><use href="#i-send"/></svg></div>
-      <h3>Binkx Share</h3><p>Sign in with Google on your laptop and phone to send tabs, text and files between them — instantly, end-to-end encrypted.</p>
+      <h3>Binkx Link</h3><p>Sign in with Google on your laptop and phone to send tabs, text and files between them — instantly, end-to-end encrypted.</p>
       <button class="btn filled ap-signin"><svg><use href="#i-person"/></svg>Sign in with Google</button></div>`;
     pop.querySelector('.ap-signin').onclick = signIn;
     return;
@@ -2091,7 +2109,8 @@ function renderAcct() {
       <span class="ap-dev-text"><b>${esc(i.title)}</b><small>${esc(i.from || '')} · ${timeAgo(i.at)}</small></span></button>`).join('');
   pop.innerHTML = `<div class="ap-me">${account.picture ? `<img src="${esc(account.picture)}" alt="" referrerpolicy="no-referrer">` : `<span class="acct-letter big">${esc(account.name[0])}</span>`}
       <div><b>${esc(account.name)}</b><small>${esc(account.email || '')}</small></div>
-      <span class="ap-status ${shareStatus}">${shareStatus === 'online' ? 'Share on' : 'Connecting…'}</span></div>
+      <span class="ap-status ${shareStatus}">${shareStatus === 'online' ? 'Link on' : 'Connecting…'}</span></div>
+    ${linkRadarHtml(shareDevices, 'windows')}
     <div class="ap-label">Send ${canSendTab ? 'this tab' : ''} to</div>
     <div class="ap-devs">${devs}</div>
     <div class="ap-actions"><button class="btn tonal" data-a="file"><svg><use href="#i-add"/></svg>Send a file</button>
@@ -2161,12 +2180,12 @@ function showOnboarding() {
     () => ({ html: `<h1 class="wordmark">${$('#wordmark').innerHTML || ''}</h1><h2>Welcome to Binkx</h2><p>A colourful, bouncy browser that's a bit different. Let's get you set up — it takes a few seconds.</p>`, next: 'Get started' }),
     () => ({ html: `<div class="ap-blob" style="width:96px;height:96px"><svg viewBox="0 0 100 100" style="width:96px;height:96px"><path d="${SHAPES[2]}"/></svg><svg class="ap-ico"><use href="#i-person"/></svg></div>
         <h2>${account ? `Hi ${esc(account.name.split(' ')[0])}!` : 'Sign in'}</h2>
-        <p>${account ? 'You’re signed in — Binkx Share is ready to send tabs and files to your phone.' : 'Sign in with Google to send tabs, text and files between Binkx on your laptop and phone.'}</p>
+        <p>${account ? 'You’re signed in — Binkx Link is ready to send tabs and files to your phone.' : 'Sign in with Google to send tabs, text and files between Binkx on your laptop and phone.'}</p>
         ${account ? '' : '<button class="ob-google"><b>G</b>Sign in with Google</button>'}`, next: account ? 'Next' : 'Skip for now' }),
     () => ({ html: `<h2>Meet Binkx</h2><div class="ob-feats">
         ${feat(0, 'newtab', 'Rainbow tabs', 'Every tab gets its own colour and Binkx repaints to match.')}
         ${feat(5, 'ghost', 'Ghost mode', 'Private tabs that vanish without a trace. Ctrl+Shift+N.')}
-        ${feat(3, 'send', 'Binkx Share', 'Send tabs, text and files to your other devices, encrypted.')}
+        ${feat(3, 'send', 'Binkx Link', 'Send tabs, text and files to your other devices, encrypted.')}
         ${feat(7, 'spark', 'Claude, one tap away', 'The Claude button sits right in your toolbar.')}
       </div>`, next: 'Next' }),
     () => ({ html: `<h2>Pick your look</h2><p>You can change this any time in Settings.</p><div class="ob-modes">
@@ -2226,7 +2245,18 @@ function showOnboarding() {
   paintNextColour();
   paintAcctBtn();
   startShare();
-  if (store.get('onboarded', 0) < ONBOARD_VERSION) showOnboarding();
+  applyHoliday(settings.fest);
+  if (store.get('onboarded', 0) < 3) BinkxSetup.start({
+    settings, save: saveSettings,
+    wordmark: () => { const l = document.querySelector('#ntp .wm-letter'); return l ? l.parentElement.innerHTML : 'Binkx'; },
+    themes: THEMES, swatchBg: themeSwatchBg, engines: ENGINES,
+    applyTheme: () => refreshTheme(), applyMode: () => themeSwap(applyMode), onAI: () => renderAIButton(),
+    account: () => account,
+    signIn: async () => { await signIn(); return !!account; },
+    features: [['ghost', 'Ghost tabs', 'Browse without leaving a trace.'], ['max', 'Tab Pairs', 'Drop a tab onto another to see both side by side.'],
+      ['send', 'Binkx Link', 'Sign in with Google to send tabs, links and files between your phone and computer with Binkx Link.'], ['lock', 'Ad blocker', 'Faster pages with fewer ads.']],
+    onDone: () => { store.set('onboarded', 3); renderNtp(); applyHoliday(settings.fest); }
+  });
   window.__binkxStarted = true;
   // opened Binkx on an old version: update first (one click, silent install, reopens itself)
 })();
@@ -2237,7 +2267,11 @@ BinkxUpdate.init({
   installingText: 'Installing — Binkx will reopen in a sec…',
   hint: 'Binkx closes for a few seconds, then reopens right where you left off.'
 });
+if (api.onFileOpen) api.onFileOpen((url) => createTab(url));
 if (api.onGhState) api.onGhState((d) => BinkxUpdate.state(d));
 if (api.onGhShow) api.onGhShow((i) => BinkxUpdate.show(i));
 if (api.onGhFound) api.onGhFound((i) => notify({ title: `Binkx ${i.version} is here`, sub: 'Update in one click — your tabs stay put', icon: 'download', action: 'Update', onAction: () => BinkxUpdate.show(i), timeout: 15000 }));
 new MutationObserver(() => microTag($('#trayBody'))).observe($('#trayBody'), { childList: true, subtree: true });
+
+// holiday logos follow the new tab page around
+{ const _rn = renderNtp; renderNtp = function (...a) { const v = _rn.apply(this, a); applyHoliday(settings.fest); return v; }; }

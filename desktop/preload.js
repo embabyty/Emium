@@ -35,6 +35,7 @@ contextBridge.exposeInMainWorld('bloom', {
   onPopupBlocked: on('popup:blocked'),
   clipRead: () => ipcRenderer.invoke('clip:read'),
   clipWrite: (t) => ipcRenderer.invoke('clip:write', t),
+  onFileOpen: on('file:open'),
   ghCheck: () => ipcRenderer.invoke('gh:check'),
   ghInstall: (url) => ipcRenderer.invoke('gh:install', url),
   onGhState: on('gh:state'),

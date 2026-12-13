@@ -5,7 +5,7 @@ const BinkxUpdate = (() => {
   let el = null, info = null, opts = {};
   const h = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   function notesHtml(body) {
-    const lines = String(body || '').split('\n').map((l) => l.trim()).filter((l) => /^[-*•] /.test(l)).slice(0, 5);
+    const lines = String(body || '').split('\n').map((l) => l.trim()).filter((l) => /^[-*•] /.test(l)).slice(0, 8);
     return lines.map((l) => `<li>${h(l.replace(/^[-*•] /, '').replace(/\*\*/g, ''))}</li>`).join('');
   }
   function build() {

@@ -190,7 +190,7 @@ const DEFAULT_SHORTCUTS = [
   { name: 'Wikipedia', url: 'https://en.m.wikipedia.org' }, { name: 'BBC', url: 'https://www.bbc.co.uk' }, { name: 'Claude', url: 'https://claude.ai' }
 ];
 const settings = Object.assign({
-  name: '', oled: false, theme: 'rainbow', mode: 'system', motion: 'bouncy', engine: 'google', suggestions: true,
+  name: '', oled: false, ai: 'chatneo', lang: 'en', fest: 'auto', adblockStrict: false, theme: 'rainbow', mode: 'system', motion: 'bouncy', engine: 'google', suggestions: true,
   showClaude: true, ntpGreeting: true, ntpShortcuts: true, startup: 'continue', desktop: false, adblock: false, textSize: '100', darkPages: true
 }, store.get('settings', {}));
 if (settings.motion === 'subtle') settings.motion = 'bouncy'; // old mode folded into the single smooth style
@@ -199,7 +199,7 @@ function saveSettings() {
   pushPrefs();
 }
 function pushPrefs() {
-  N.setPrefs(JSON.stringify({ adblock: settings.adblock, desktop: settings.desktop, textZoom: +settings.textSize || 100, pageDark: !!(isDark && settings.darkPages) }));
+  N.setPrefs(JSON.stringify({ adblock: settings.adblock, adblockStrict: !!settings.adblockStrict, desktop: settings.desktop, textZoom: +settings.textSize || 100, pageDark: !!(isDark && settings.darkPages) }));
 }
 let shortcuts = store.get('shortcuts', DEFAULT_SHORTCUTS);
 let bookmarks = store.get('bookmarks', []);
@@ -397,6 +397,8 @@ window.fromNative = (ev, d) => {
     case 'openUpdate': checkUpdate(true); break;
     case 'update': onUpdateInfo(d); break;
     case 'hold': onHold(d); break;
+    case 'widget': if (d.what === 'ai') openClaude(); else { createTab(); setTimeout(openSearch, 250); } break;
+    case 'key': onKey(d.k); break;
     case 'updateState': BinkxUpdate.state(d); break;
     case 'account': onAccount(d); break;
     case 'shareIn': onShareIn(d); break;
@@ -747,6 +749,7 @@ function hideOverlay(name) {
   syncUi();
 }
 function closeTopOverlay() {
+  if (overlay === 'setup') return;
   if (overlay === 'update') return; // can't back out of a required update
   if (overlay === 'action') return closeActionCard();
   if (overlay === 'search') closeSearch();
@@ -1151,7 +1154,7 @@ async function openSheet() {
   const items = [
     ['newtab', 'New tab', () => createTab()],
     ['ghost', 'New ghost tab', () => createTab(null, { ghost: true })],
-    ...(settings.showClaude ? [] : [['spark', 'Claude', openClaude]]),
+    ['spark', pinnedAI(settings).name, openClaude],
     ['bookmarks', 'Bookmarks', () => openPanel('bookmarks')],
     ['history', 'History', () => openPanel('history')],
     ['download', 'Downloads', () => openPanel('downloads')],
@@ -1160,7 +1163,7 @@ async function openSheet() {
   ];
   const acctRow = account
     ? `<button class="acct-row" data-acct>${account.picture ? `<img src="${esc(account.picture)}" alt="" referrerpolicy="no-referrer">` : `<span class="acct-letter">${esc(account.name[0])}</span>`}<div><b>${esc(account.name)}</b><small>${esc(account.email || '')}</small></div><span class="chip">${shareDevices.length} device${shareDevices.length === 1 ? '' : 's'}</span></button>`
-    : `<button class="acct-row" data-acct><span class="acct-letter"><svg style="width:22px;height:22px"><use href="#i-person"/></svg></span><div><b>Sign in</b><small>Sync with Binkx Share</small></div></button>`;
+    : `<button class="acct-row" data-acct><span class="acct-letter"><svg style="width:22px;height:22px"><use href="#i-person"/></svg></span><div><b>Sign in</b><small>Sync with Binkx Link</small></div></button>`;
   body.innerHTML = acctRow + `<div class="quick">${q.map(([ic, l, dis], i) => `<button data-q="${i}" ${dis ? 'disabled' : ''} class="${ic === 'star' ? 'on' : ''}"><svg><use href="#i-${ic}"/></svg>${esc(l)}</button>`).join('')}</div>
     <div class="m-list">${items.map(([ic, l, , sw], i) => `<button class="m-item" data-m="${i}"><svg><use href="#i-${ic}"/></svg>${esc(l)}${sw ? `<span class="switch m-end ${settings[sw] ? 'on' : ''}"></span>` : ''}</button>`).join('')}</div>`;
   body.querySelector('[data-acct]').onclick = async () => { await closeSheet(); account ? openPanel('share') : signIn(); };
@@ -1223,7 +1226,13 @@ $('#scrim').onclick = () => closeSheet();
   sheet.addEventListener('pointercancel', end);
 })();
 
-function openClaude() {
+function openClaude() { // opens your pinned AI (ChatNeo by default)
+  const ai = pinnedAI(settings);
+  const open = normalTabs().find((t) => t.url && isAIUrl(t.url, ai));
+  if (open) return activate(open.id);
+  createTab(ai.url, { after: activeTab() });
+}
+function _oldOpenClaude() {
   const open = normalTabs().find((t) => t.url && isClaude(t.url));
   if (open) activate(open.id);
   else createTab('https://claude.ai/new', { after: activeTab() });
@@ -1268,7 +1277,7 @@ function onDownload(d) {
 
 /* ---------------- panels ---------------- */
 let panelKind = null, panelArg = null;
-const PANEL_TITLES = { bookmarks: 'Bookmarks', history: 'History', downloads: 'Downloads', settings: 'Settings', shortcut: 'Shortcut', share: 'Binkx Share' };
+const PANEL_TITLES = { bookmarks: 'Bookmarks', history: 'History', downloads: 'Downloads', settings: 'Settings', shortcut: 'Shortcut', share: 'Binkx Link' };
 async function openPanel(kind, arg = null) {
   panelKind = kind; panelArg = arg;
   await showOverlay('panel');
@@ -1402,7 +1411,13 @@ function renderPanel() {
     return;
   }
 
-  if (panelKind === 'settings') { renderSettings(body); settingsNav(body, body); }
+  if (panelKind === 'settings') {
+    renderSettings(body);
+    langCard(body, settings, (code) => { saveSettings(); setLanguage(code); renderPanel(); });
+    body.prepend(body.lastElementChild); // language first
+    legalCard(body, ' through Android System WebView');
+    settingsNav(body, body);
+  }
   if (panelKind === 'share') renderSharePanel(body);
 }
 
@@ -1438,7 +1453,7 @@ function renderSettings(body) {
     card.appendChild(r);
   };
 
-  const acc = section('Account & Binkx Share');
+  const acc = section('Account & Binkx Link');
   acc.insertAdjacentHTML('beforeend', account
     ? `<div class="about">${account.picture ? `<img src="${esc(account.picture)}" alt="" referrerpolicy="no-referrer" style="border-radius:50%">` : ''}<div><b>${esc(account.name)}</b><br><span>${esc(account.email || '')}</span></div></div><div style="margin-top:12px"><button class="btn tonal" id="setOut">Sign out</button></div>`
     : `<p>Sign in to send tabs, text and files between your devices.</p><button class="btn filled" id="setIn">Sign in with Google</button>`);
@@ -1485,6 +1500,9 @@ function renderSettings(body) {
   switchRow(br, 'desktop', 'Desktop sites', 'Ask websites for their computer version');
   switchRow(br, 'adblock', 'Block ads & trackers', 'Basic blocker — catches common ad networks');
 
+  switchRow(br, 'adblockStrict', 'Advanced blocking', 'Also hides ad boxes and sponsored bits left on the page', () => {});
+  segRow(look, 'Holiday logos', 'fest', [['auto', 'Auto'], ['xmas', 'Christmas'], ['newyear', 'New Year'], ['off', 'Off']], () => applyHoliday(settings.fest));
+  aiCard(body, settings, () => { saveSettings(); notify({ title: `${pinnedAI(settings).name} is your AI`, sub: 'Find it in the ⋮ menu', icon: 'spark', timeout: 2500 }); });
   const pr = section('Privacy');
   const clr = document.createElement('div');
   clr.innerHTML = '<button class="btn danger">Clear browsing data</button>';
@@ -1642,7 +1660,7 @@ function onAccount(d) {
   account = { ...p, name: d.name || p.name, picture: d.picture || p.picture };
   store.set('account', account);
   haptic('confirm');
-  notify({ title: `Signed in as ${account.name}`, sub: 'Binkx Share is on', icon: 'check' });
+  notify({ title: `Signed in as ${account.name}`, sub: 'Binkx Link is on', icon: 'check' });
   startShare();
   signInWaiter && signInWaiter(true);
   if (panelKind) renderPanel();
@@ -1666,7 +1684,7 @@ function onShareIn(d) {
 function renderSharePanel(body) {
   if (!account) {
     body.innerHTML = `<div class="ob-step" style="padding:40px 10px"><div class="ob-hero"><svg viewBox="0 0 100 100"><path d="${SHAPES[2]}"/></svg><svg><use href="#i-send"/></svg></div>
-      <h2>Binkx Share</h2><p>Sign in with Google on your phone and laptop to send tabs, text and files between them — end-to-end encrypted.</p>
+      <h2>Binkx Link</h2><p>Sign in with Google on your phone and laptop to send tabs, text and files between them — end-to-end encrypted.</p>
       <button class="ob-google" id="shSign"><b>G</b>Sign in with Google</button></div>`;
     $('#shSign').onclick = signIn;
     return;
@@ -1675,6 +1693,7 @@ function renderSharePanel(body) {
   const what = pendingShare ? (pendingShare.data ? { kind: 'file', label: pendingShare.name } : { kind: 'text', label: pendingShare.text })
     : tab && tab.url && !tab.ghost ? { kind: 'tab', label: tab.title } : null;
   body.innerHTML = `${what ? `<div class="share-preview"><b>${what.kind === 'tab' ? 'This tab' : what.kind === 'file' ? 'File' : 'Text'}:</b> ${esc(String(what.label).slice(0, 140))}</div>` : ''}
+    ${linkRadarHtml(shareDevices, 'android')}
     <div class="group-label">${what ? 'Send to' : 'Your devices'} ${shareStatus === 'online' ? '' : '· connecting…'}</div>
     <div id="devList"></div>
     <div class="btn-row" style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 4px">
@@ -1726,12 +1745,12 @@ function showOnboarding() {
     () => ({ html: `<div class="wordmark">${wordmarkHtml()}</div><h2>Welcome to Binkx</h2><p>A colourful, bouncy browser that’s a bit different. Let’s get you set up.</p>`, next: 'Let’s go' }),
     () => ({ html: `<div class="ob-hero"><svg viewBox="0 0 100 100"><path d="${SHAPES[2]}"/></svg><svg><use href="#i-person"/></svg></div>
         <h2>${account ? `Hi ${esc(account.name.split(' ')[0])}!` : 'Sign in'}</h2>
-        <p>${account ? 'You’re signed in — Binkx Share is ready.' : 'Sign in with Google to send tabs, text and files between Binkx on your phone and laptop.'}</p>
+        <p>${account ? 'You’re signed in — Binkx Link is ready.' : 'Sign in with Google to send tabs, text and files between Binkx on your phone and laptop.'}</p>
         ${account ? '' : '<button class="ob-google"><b>G</b>Sign in with Google</button>'}`, next: account ? 'Next' : 'Skip' }),
     () => ({ html: `<h2>Meet Binkx</h2><div class="ob-feats">
         ${feat(0, 'tabs', 'Swipe the bar', 'Swipe the address bar left and right to flip between tabs.', 0)}
         ${feat(5, 'ghost', 'Ghost mode', 'Private tabs that vanish without a trace.', 1)}
-        ${feat(3, 'send', 'Binkx Share', 'Send tabs, text and files to your laptop, encrypted.', 2)}
+        ${feat(3, 'send', 'Binkx Link', 'Send tabs, text and files to your laptop, encrypted.', 2)}
         ${feat(7, 'spark', 'Claude, one tap away', 'Right there in your toolbar.', 3)}</div>`, next: 'Next' }),
     () => ({ html: `<h2>Pick your look</h2><p>Change it any time in Settings.</p><div class="ob-modes">
         ${[['system', 'Auto'], ['light', 'Light'], ['dark', 'Dark']].map(([v, l]) => `<button class="ob-mode ${settings.mode === v ? 'sel' : ''}" data-mode="${v}"><div class="ob-prev" style="background:${v === 'dark' ? '#1b1b22' : v === 'light' ? '#f4f2fa' : 'linear-gradient(135deg,#f4f2fa 50%,#1b1b22 50%)'};color:${v === 'dark' ? '#fff' : '#000'}"></div>${l}</button>`).join('')}</div>`, next: 'Start browsing' })
@@ -1785,6 +1804,38 @@ function applyMode() {
   pushPrefs();
 }
 
+/* keyboard shortcuts (Chromebooks, tablets with keyboards) */
+function onKey(k) {
+  const t = activeTab();
+  const i = tabs.indexOf(t);
+  ({
+    newtab: () => createTab(), ghost: () => createTab(null, { ghost: true }), close: () => t && closeTab(t.id),
+    reopen: () => { const u = closedStack.pop(); if (u) createTab(u); }, search: () => openSearch(),
+    reload: () => t && t.url && N.reload(t.id), bookmark: () => t && t.url && toggleBookmark(),
+    history: () => openPanel('history'), downloads: () => openPanel('downloads'),
+    nexttab: () => tabs.length > 1 && activate(tabs[(i + 1) % tabs.length].id),
+    prevtab: () => tabs.length > 1 && activate(tabs[(i - 1 + tabs.length) % tabs.length].id),
+    back: () => t && N.goBack(t.id), forward: () => t && N.goForward(t.id)
+  }[k] || (() => {}))();
+}
+
+/* ---------------- first-run setup (painted intro → language → colours → mode → AI → search → sign in → tour) ---------------- */
+async function startSetup() {
+  await showOverlay('setup');
+  BinkxSetup.start({
+    settings, save: saveSettings,
+    wordmark: () => wordmarkHtml(true),
+    themes: THEMES, swatchBg: themeSwatchBg, engines: ENGINES,
+    applyTheme: () => { applyTheme(); render(); },
+    applyMode: () => themeSwap(applyMode),
+    account: () => account,
+    signIn: () => new Promise((res) => { signInWaiter = (ok) => { signInWaiter = null; res(ok); }; signIn(); }),
+    features: [['ghost', 'Ghost tabs', 'Browse without leaving a trace.'], ['spark', 'Smart bar', 'Slims down so it never covers a website’s buttons.'],
+      ['send', 'Binkx Link', 'Sign in with Google to send tabs, links and files between your phone and computer with Binkx Link.'], ['lock', 'Ad blocker', 'Faster pages with fewer ads.']],
+    onDone: () => { store.set('onboarded', 3); hideOverlay('setup'); renderNtp(); applyHoliday(settings.fest); checkUpdate(true); }
+  });
+}
+
 /* ---------------- updates ---------------- */
 let pausedAt = 0, updateForce = false;
 BinkxUpdate.init({
@@ -1830,7 +1881,11 @@ setInterval(() => checkUpdate(false), 4 * 3600e3);
   applyPageStyle(); // page floats as a rounded card
   N.ready();
   startShare();
-  if (store.get('onboarded', 0) < ONBOARD_VERSION) showOnboarding();
-  checkUpdate(true);
+  applyHoliday(settings.fest);
+  if (store.get('onboarded', 0) < 3) startSetup();
+  else checkUpdate(true);
 })();
 new MutationObserver(() => microTag($('#panelBody'))).observe($('#panelBody'), { childList: true });
+
+// holiday logos follow the new tab page around
+{ const _rn = renderNtp; renderNtp = function (...a) { const v = _rn.apply(this, a); applyHoliday(settings.fest); return v; }; }
