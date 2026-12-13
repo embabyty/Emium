@@ -1647,7 +1647,7 @@ async function startShare() {
       onDevices: (d) => { shareDevices = d; if (panelKind === 'share') renderPanel(); },
       onTransfer: (t) => linkTransfer(t, notify),
       createSink: async ({ name, mime }) => {
-        const id = N.linkOpen(name, mime || '');
+        const id = N.linkOpen(name, mimeFor(name, mime));
         if (!id) throw new Error('Couldn’t save the file');
         let buf = [], size = 0;
         const flush = () => { if (!size) return; const all = new Uint8Array(size); let o = 0; buf.forEach((b) => { all.set(b, o); o += b.length; }); buf = []; size = 0; N.linkWrite(id, u8b64(all)); };
@@ -1661,7 +1661,7 @@ async function startShare() {
       },
       onFile: async (f) => {
         const b64 = await new Promise((r) => { const fr = new FileReader(); fr.onload = () => r(String(fr.result).split(',')[1] || ''); fr.readAsDataURL(new Blob([f.bytes])); });
-        const uri = N.saveFile ? N.saveFile(f.name, f.mime, b64) : '';
+        const uri = N.saveFile ? N.saveFile(f.name, mimeFor(f.name, f.mime), b64) : '';
         haptic('confirm');
         pushInbox({ kind: 'file', title: f.name, uri, from: f.fromName });
         notify({ title: f.name, sub: `From ${f.fromName || 'another device'} · in Downloads`, icon: 'download', action: uri ? 'Open' : '', onAction: () => N.openDownload(uri), timeout: 8000 });

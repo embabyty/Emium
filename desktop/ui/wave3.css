@@ -269,3 +269,9 @@
 .rs-cancel { background: var(--surface-container-high) !important; color: var(--on-surface) !important; }
 .rs-go { background: #c5221f !important; color: #fff !important; display: flex; align-items: center; justify-content: center; gap: 8px; }
 .rs-go b { width: 24px; height: 24px; border-radius: 50%; background: #fff; color: #c5221f; display: grid; place-items: center; font-size: 13px; }
+
+/* file-type badges on Binkx Link transfers */
+.lt-kind { position: relative; font-size: 20px; background: var(--secondary-container) !important; color: inherit !important; overflow: visible; }
+.lt-dir { position: absolute; right: -4px; bottom: -4px; width: 18px; height: 18px; border-radius: 9px; display: grid; place-items: center; background: var(--primary); color: var(--on-primary); box-shadow: 0 0 0 2px var(--surface-container-high); }
+.lt-dir svg { width: 11px; height: 11px; }
+.lt.done .lt-dir { background: #1e8e3e; color: #fff; } .lt.failed .lt-dir { background: #b3261e; color: #fff; }

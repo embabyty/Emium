@@ -58,11 +58,13 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { merge-multiple: true }
       - id: v
-        run: echo "v=$(cat VERSION)" >> $GITHUB_OUTPUT
+        run: |
+          echo "v=$(cat VERSION)" >> $GITHUB_OUTPUT
+          if [ -f RELEASE_NAME ]; then echo "name=$(cat RELEASE_NAME)" >> $GITHUB_OUTPUT; else echo "name=Binkx $(cat VERSION)" >> $GITHUB_OUTPUT; fi
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.v.outputs.v }}
-          name: Binkx ${{ steps.v.outputs.v }}
+          name: ${{ steps.v.outputs.name }}
           body_path: RELEASE_NOTES.md
           files: |
             Binkx.apk

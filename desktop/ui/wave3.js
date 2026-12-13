@@ -264,7 +264,7 @@ function legalCard(body, extra = '') {
   const c = document.createElement('div');
   c.className = 'set-card legal';
   c.innerHTML = `<h3>${t('Copyright & legal')}</h3>
-    <p><b>Binkx Browse</b> © ${new Date().getFullYear()} OWKR. All rights reserved.</p>
+    <p><b>Binkx Browse · Beta 1</b> © ${new Date().getFullYear()} OWKR. All rights reserved.</p>
     <p>Binkx runs on the open-source Chromium engine (BSD licence)${extra}. The Google Sans Flex font is used under the SIL Open Font License 1.1.</p>
     <p>Site icons are loaded from Google’s favicon service. ChatNeo, ChatGPT, Gemini, Claude, Grok, Perplexity, Muse and all other names and logos belong to their owners — Binkx just links to them and isn’t made or endorsed by them.</p>
     <p>Binkx Link messages are encrypted on your device before they’re sent. Binkx doesn’t sell or share your browsing.</p>
@@ -386,14 +386,35 @@ iframe[src*='doubleclick'],iframe[id^='google_ads_iframe']{display:none!importan
 const linkTransfers = new Map();
 const fmtSize = (b) => b >= 1024 ** 3 ? (b / 1024 ** 3).toFixed(1) + ' GB' : b >= 1024 ** 2 ? (b / 1024 ** 2).toFixed(b >= 100 * 1024 ** 2 ? 0 : 1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB';
 function u8b64(u8) { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); }
+// every kind of file works — music, video, photos, 3D models, apps, zips, documents… each gets its own badge
+const FILE_KINDS = [
+  [/\.(mp3|m4a|aac|wav|flac|ogg|opus|wma|aiff?)$/i, '🎵', 'Audio', 'audio/'],
+  [/\.(mp4|m4v|mov|mkv|webm|avi|wmv|3gp|flv)$/i, '🎬', 'Video', 'video/'],
+  [/\.(jpe?g|png|gif|webp|heic|heif|avif|bmp|svg|tiff?|raw|dng)$/i, '🖼️', 'Photo', 'image/'],
+  [/\.(glb|gltf|obj|fbx|stl|3mf|blend|usdz?|dae|ply|mcaddon|mcpack|mcworld)$/i, '🧊', '3D model', ''],
+  [/\.(zip|rar|7z|tar|gz|bz2|xz)$/i, '📦', 'Archive', ''],
+  [/\.(pdf)$/i, '📕', 'PDF', 'application/pdf'],
+  [/\.(docx?|odt|rtf|txt|md|pages)$/i, '📄', 'Document', ''],
+  [/\.(xlsx?|ods|csv|numbers)$/i, '📊', 'Spreadsheet', ''],
+  [/\.(pptx?|odp|key)$/i, '📽️', 'Slides', ''],
+  [/\.(apk|exe|msi|dmg|appx)$/i, '📲', 'App', ''],
+  [/\.(html?|css|js|ts|json|py|java|c|cpp|cs|kt|swift)$/i, '🧑‍💻', 'Code', '']
+];
+const MIME_BY_EXT = { mp3: 'audio/mpeg', m4a: 'audio/mp4', wav: 'audio/wav', flac: 'audio/flac', ogg: 'audio/ogg', mp4: 'video/mp4', mov: 'video/quicktime', mkv: 'video/x-matroska', webm: 'video/webm',
+  jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', webp: 'image/webp', heic: 'image/heic', pdf: 'application/pdf', zip: 'application/zip', apk: 'application/vnd.android.package-archive',
+  glb: 'model/gltf-binary', gltf: 'model/gltf+json', obj: 'model/obj', stl: 'model/stl', txt: 'text/plain', csv: 'text/csv', json: 'application/json', html: 'text/html' };
+function fileKind(name) { const k = FILE_KINDS.find(([re]) => re.test(name || '')); return k ? { emoji: k[1], label: k[2] } : { emoji: '💾', label: 'File' }; }
+function mimeFor(name, given) { if (given && given !== 'application/octet-stream') return given; const ext = String(name || '').split('.').pop().toLowerCase(); return MIME_BY_EXT[ext] || 'application/octet-stream'; }
+
 // finished sends move into a "Sent" folder so the main Link page only shows what's happening right now
 let linkSent = []; try { linkSent = JSON.parse(localStorage.getItem('binkx:link-sent') || '[]'); } catch (e) {}
 const ltRow = (t) => {
   const p = t.size ? Math.round(t.done / t.size * 100) : 0;
   const label = t.state === 'done' ? (t.dir === 'in' ? 'Saved to Downloads' : `Sent to ${t.peer || 'your device'}`) : t.state === 'failed' ? (t.error || 'Didn’t go through — try again') :
     t.state === 'waiting' ? `Waiting for ${t.peer}…` : `${fmtSize(t.done)} of ${fmtSize(t.size)} · ${p}%`;
-  return `<div class="lt ${t.state}"><span class="lt-ico"><svg><use href="#i-${t.dir === 'in' ? 'download' : t.state === 'done' ? 'check' : 'send'}"/></svg></span>
-    <div class="lt-text"><b>${String(t.name).replace(/</g, '&lt;')}</b><small>${label}${t.at ? ` · ${new Date(t.at).toLocaleDateString()}` : ''}</small><i class="lt-bar"><i style="width:${t.state === 'done' ? 100 : p}%"></i></i></div></div>`;
+  const k = fileKind(t.name);
+  return `<div class="lt ${t.state}"><span class="lt-ico lt-kind" title="${k.label}">${k.emoji}<i class="lt-dir"><svg><use href="#i-${t.dir === 'in' ? 'download' : t.state === 'done' ? 'check' : 'send'}"/></svg></i></span>
+    <div class="lt-text"><b>${String(t.name).replace(/</g, '&lt;')}</b><small>${k.label} · ${fmtSize(t.size || 0)} · ${label}${t.at ? ` · ${new Date(t.at).toLocaleDateString()}` : ''}</small><i class="lt-bar"><i style="width:${t.state === 'done' ? 100 : p}%"></i></i></div></div>`;
 };
 function transfersHtml() {
   const live = [...linkTransfers.values()].filter((t) => !(t.dir === 'out' && t.state === 'done')).slice(-5).reverse();

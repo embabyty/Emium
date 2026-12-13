@@ -996,12 +996,11 @@ function paintSuggestions() {
   $('#omnibox').classList.add('with-suggestions');
   if (box.hidden) {
     box.hidden = false;
-    box.animate([{ opacity: 0, transform: 'translateY(-6px)' }, { opacity: 1, transform: 'none' }], { duration: dur(200), easing: 'cubic-bezier(.2,0,0,1)' });
   }
 }
 function closeSuggestions() {
   const box = $('#suggestions');
-  if (!box.hidden && motionOn()) {
+  if (false) {
     box.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(-4px)' }], { duration: dur(130), easing: 'ease-in' })
       .onfinish = () => { if (!$('#omnibox').classList.contains('with-suggestions')) { box.hidden = true; box.innerHTML = ''; } };
   } else { box.hidden = true; box.innerHTML = ''; }

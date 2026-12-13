@@ -408,7 +408,9 @@ public class MainActivity extends Activity {
             public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
                 if (fileCallback != null) fileCallback.onReceiveValue(null);
                 fileCallback = callback;
-                try { startActivityForResult(params.createIntent(), FILE_CHOOSER); }
+                Intent pick = new Intent(Intent.ACTION_GET_CONTENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE)
+                        .putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"*/*"});
+                try { startActivityForResult(Intent.createChooser(pick, "Pick a file to send"), FILE_CHOOSER); }
                 catch (ActivityNotFoundException e) { fileCallback = null; return false; }
                 return true;
             }

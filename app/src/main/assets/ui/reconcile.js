@@ -1,4 +1,4 @@
-const motionOn = () => (typeof MOTION_SCALE !== "undefined" ? MOTION_SCALE : MOTION) > 0;
+const motionOn = () => false; // suggestions update instantly — animating them while you type fast looked blurry
 /* keyed list update: kept rows glide to their new spot, new rows fade/slide in, gone rows fade out.
    Quick + smooth (no bounce) so fast typing never looks jumpy. */
 function reconcileList(box, items, keyOf, build, update, opts = {}) {
