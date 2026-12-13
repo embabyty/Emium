@@ -1,4 +1,5 @@
 **Android:** tap **Binkx.apk** · **Windows:** tap **Binkx-Setup.exe**
 
-- Windows: fixed the clipboard error on the new tab page (copy link + paste and go work again)
-- Windows: resizing a tab pair keeps the blur inside each page, tinted in your tab's colour
+- Windows: resizing a tab pair — the divider and frosted covers now follow your mouse exactly
+- Windows: rainbow glow on the home page search bar
+- Android: search pill squares off where the two bars meet

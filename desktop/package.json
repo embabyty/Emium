@@ -55,6 +55,7 @@
     "directories": {
       "buildResources": "build",
       "output": "dist"
-    }
+    },
+    "copyright": "\u00a9 OWKR"
   }
 }

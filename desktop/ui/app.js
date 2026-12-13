@@ -531,7 +531,13 @@ function paintPairs() {
 }
 /* drag the divider between a pair to resize the halves; both pages blur while you drag so it stays smooth */
 let splitPct = store.get('splitPct', 50);
-function setSplit(p) { splitPct = Math.max(22, Math.min(78, p)); $('#views').style.setProperty('--split', splitPct + '%'); }
+// while dragging only the divider + frosted covers move (instantly); the pages resize once, on release
+function setSplit(p, live) {
+  splitPct = Math.max(22, Math.min(78, p));
+  const v = $('#views');
+  v.style.setProperty('--split-live', splitPct + '%');
+  if (!live) v.style.setProperty('--split', splitPct + '%');
+}
 setSplit(splitPct);
 (() => {
   const bar = document.createElement('div');
@@ -544,10 +550,11 @@ setSplit(splitPct);
     const views = $('#views');
     views.classList.add('resizing');
     const r = views.getBoundingClientRect();
-    const move = (ev) => setSplit((ev.clientX - r.left) / r.width * 100);
+    const move = (ev) => setSplit((ev.clientX - r.left) / r.width * 100, true);
     const up = () => {
       bar.removeEventListener('pointermove', move);
-      views.classList.remove('resizing');
+      setSplit(splitPct);                       // pages jump to the new size under the covers…
+      setTimeout(() => views.classList.remove('resizing'), 160); // …then the covers fade away
       store.set('splitPct', splitPct);
     };
     bar.addEventListener('pointermove', move);

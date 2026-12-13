@@ -1052,3 +1052,15 @@ body.html-fullscreen #stage::after { display: none; }
 #views.split.resizing::before { left: 0; right: calc(100% - var(--split) + 4px); }
 #views.split.resizing::after { left: calc(var(--split) + 4px); right: 0; }
 @keyframes tintIn { from { opacity: 0; } }
+
+/* pair resize v3: divider + covers track your mouse exactly; pages resize under the covers on release */
+#splitBar { left: var(--split-live, var(--split)); }
+#views.split.resizing webview { transition: none !important; filter: blur(18px); }
+#views.split.resizing::before, #views.split.resizing::after {
+  background: color-mix(in srgb, var(--primary) 24%, color-mix(in srgb, var(--surface-dim) 82%, transparent));
+  backdrop-filter: blur(24px); transition: left 0s, right 0s; }
+#views.split.resizing::before { left: 0; right: calc(100% - var(--split-live) + 4px); }
+#views.split.resizing::after { left: calc(var(--split-live) + 4px); right: 0; }
+/* home page search: keep the rainbow glow running after its entrance animation */
+#ntp:not([hidden]) .ntp-search { animation: letterIn .6s var(--spring) .26s both, rainbowGlow 6s linear .9s infinite; }
+#ntp:not([hidden]) .ntp-search.ghost-search { animation: letterIn .6s var(--spring) .26s both; }
