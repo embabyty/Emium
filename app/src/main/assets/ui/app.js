@@ -480,8 +480,8 @@ function onBottomProbe(tab, hit) {
   tab.smart = true;
   if (tab.id === activeId) { smartPeek = false; syncUi(); }
 }
-function collapseBar() { if (!barCollapsed && !isTablet()) { barCollapsed = true; syncUi(); } }
-function expandBar() { if (barCollapsed) { barCollapsed = false; syncUi(); } }
+function collapseBar() { if (!barCollapsed && !isTablet()) { barCollapsed = true; haptic('soft'); syncUi(); } }
+function expandBar() { if (barCollapsed) { barCollapsed = false; haptic('soft'); syncUi(); } }
 window.addEventListener('resize', () => {
   const was = document.documentElement.classList.contains('tablet');
   if (was !== isTablet()) { lastUi = ''; render(); applyPageStyle(); } // folded / unfolded / rotated
@@ -1326,7 +1326,7 @@ let panelFilter = '';
 function renderPanel() {
   const body = $('#panelBody');
   $('#panelTitle').textContent = PANEL_TITLES[panelKind] || '';
-  $('#panel').classList.toggle('link-mode', panelKind === 'share');
+  $('#panel').classList.toggle('link-m3', panelKind === 'share');
   body.innerHTML = '';
   const f = panelFilter.toLowerCase();
   const match = (x) => !f || (x.title || '').toLowerCase().includes(f) || x.url.toLowerCase().includes(f);
@@ -1605,6 +1605,14 @@ function themeSwap(fn) {
     { duration: 650, easing: 'cubic-bezier(.2,0,0,1)', pseudoElement: '::view-transition-new(root)' })).catch(() => {});
 }
 
+/* subtle haptics: a soft tick when you press anything tappable, a firmer one when a switch flips */
+let lastSoft = 0;
+document.addEventListener('pointerdown', (e) => {
+  const el = e.target.closest && e.target.closest('button, .row, .sugg, .card, .pick, .s-chip, .swatch, .switch-row, .ai-opt, .lang-opt, .toast, [role=button]');
+  if (!el || performance.now() - lastSoft < 70) return;
+  lastSoft = performance.now();
+  haptic(el.matches('.switch-row') ? 'tick' : 'soft');
+}, true);
 /* press feedback: things squish and spring back */
 document.addEventListener('pointerdown', (e) => {
   if (!MOTION) return;

@@ -1116,4 +1116,8 @@ body.html-fullscreen #stage::after { display: none; }
 #downloadsBtn { position: relative; overflow: visible; }
 #downloadsBtn .dl-ring { position: absolute; left: 50%; top: 50%; width: 36px; height: 36px; margin: -18px 0 0 -18px; inset: auto; transform: rotate(-90deg); }
 #downloadsBtn > svg:first-child { position: relative; z-index: 1; }
-.brand-blob, .brand-blob.pop, .brand-b { animation: none !important; transform: none !important; } /* logo stays perfectly still */
+.brand-blob, .brand-blob.pop { animation: none !important; transform: none !important; } .brand-b { animation: none !important; } /* logo stays perfectly still */
+/* v1.9.3: loading wave sits along the bottom of the address bar, in the tab's colour (no old gradient) */
+#omnibox > #loadbar { position: absolute; top: auto; bottom: 1px; left: 24px; right: 24px; height: 6px; z-index: 4; border-radius: 0; }
+#loadbar path { stroke: var(--primary) !important; stroke-width: 2.6 !important; }
+#omnibox.focused > #loadbar { opacity: 0 !important; }

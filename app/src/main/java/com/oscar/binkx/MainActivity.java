@@ -707,7 +707,9 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void haptic(String kind) {
             main.post(() -> {
                 int c;
-                if ("tick".equals(kind)) c = HapticFeedbackConstants.CLOCK_TICK;
+                if ("soft".equals(kind)) c = Build.VERSION.SDK_INT >= 34 ? HapticFeedbackConstants.SEGMENT_FREQUENT_TICK
+                        : Build.VERSION.SDK_INT >= 27 ? HapticFeedbackConstants.TEXT_HANDLE_MOVE : HapticFeedbackConstants.CLOCK_TICK;
+                else if ("tick".equals(kind)) c = HapticFeedbackConstants.CLOCK_TICK;
                 else if ("confirm".equals(kind) && Build.VERSION.SDK_INT >= 30) c = HapticFeedbackConstants.CONFIRM;
                 else if ("long".equals(kind)) c = HapticFeedbackConstants.LONG_PRESS;
                 else c = HapticFeedbackConstants.VIRTUAL_KEY;

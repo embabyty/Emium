@@ -2105,7 +2105,7 @@ function signOut() {
 const timeAgo = (t) => { const s = (Date.now() - t) / 1000; return s < 60 ? 'just now' : s < 3600 ? Math.floor(s / 60) + ' min ago' : s < 86400 ? Math.floor(s / 3600) + ' h ago' : Math.floor(s / 86400) + ' d ago'; };
 function renderAcct() {
   const pop = $('#acctpop');
-  pop.classList.add('link-mode');
+  pop.classList.add('link-m3');
   if (!account) {
     pop.innerHTML = `<div class="ap-hero"><div class="ap-blob"><svg viewBox="0 0 100 100"><path d="${SHAPES[2]}"/></svg><svg class="ap-ico"><use href="#i-send"/></svg></div>
       <h3>Binkx Link</h3><p>Sign in with Google on your laptop and phone to send tabs, text and files between them — instantly, end-to-end encrypted.</p>
@@ -2294,3 +2294,4 @@ new MutationObserver(() => microTag($('#trayBody'))).observe($('#trayBody'), { c
 BinkxToast.init({ platform: 'windows' });
 notify = (o) => BinkxToast.show(o);
 toast = (msg, actionLabel, action) => BinkxToast.show({ title: msg, action: actionLabel || '', onAction: action, icon: 'info' });
+$('#omnibox').appendChild($('#loadbar')); // loading wave lives inside the address bar now (like Android)

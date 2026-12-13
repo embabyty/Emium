@@ -232,52 +232,35 @@
 :is(#omnibox, .ntp-search, .search-field)::before { background: conic-gradient(from var(--ang), #1a73e8, #9334e6, #e8338d, #ea4335, #f57c00, #f9ab00, #0f9d58, #12b5cb, #1a73e8) !important; }
 
 /* =========================================================
-   Binkx Link — "ember glass": deep orange + red, glowing, frosted glass with light refractions
+   Binkx Link — Material 3 Expressive: tonal colour, big friendly shapes that morph when pressed, thick progress bars
    ========================================================= */
-.link-mode, #acctpop.link-mode {
-  --lk-1: #ff6a00; --lk-2: #ff2d2d; --lk-3: #ffb347;
-  background: radial-gradient(120% 70% at 0% 0%, rgba(255,106,0,.55), transparent 60%), radial-gradient(90% 60% at 100% 30%, rgba(255,45,45,.45), transparent 60%),
-    radial-gradient(120% 80% at 50% 110%, rgba(140,20,0,.8), transparent 60%), #1a0703 !important;
-  color: #fff3ea !important;
-}
-.link-mode .panel-head h2, .link-mode .group-label, .link-mode .ap-label { color: #ffd9c2 !important; }
-.link-mode .icon-btn { color: #ffe6d6; }
-/* glass panels */
-.link-mode :is(.link-radar, .lt, .link-sent, .dev-btn, .ap-dev, .share-preview, .ap-me, .ap-in, .ap-empty, .btn.tonal, .btn.text) {
-  position: relative; background: linear-gradient(135deg, rgba(255,255,255,.14), rgba(255,255,255,.04)) !important; color: #fff3ea !important;
-  border: 1px solid rgba(255,220,200,.22) !important; backdrop-filter: blur(18px) saturate(1.4); -webkit-backdrop-filter: blur(18px) saturate(1.4);
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.25), 0 10px 30px rgba(120,20,0,.35) !important; overflow: hidden; }
-/* moving light refraction across the glass */
-.link-mode :is(.link-radar, .lt, .link-sent, .dev-btn, .ap-dev)::after {
-  content: ""; position: absolute; inset: -40%; pointer-events: none; mix-blend-mode: screen;
-  background: linear-gradient(115deg, transparent 40%, rgba(255,190,140,.22) 47%, rgba(255,255,255,.28) 50%, rgba(255,120,60,.18) 53%, transparent 60%);
-  transform: translateX(-60%); animation: lkRefract 6s ease-in-out infinite; }
-@keyframes lkRefract { 0%, 15% { transform: translateX(-60%); } 55%, 100% { transform: translateX(60%); } }
-.link-mode .link-radar { height: 170px; border-radius: 30px; background: radial-gradient(circle at 50% 42%, rgba(255,106,0,.45), transparent 60%), linear-gradient(135deg, rgba(255,255,255,.12), rgba(255,255,255,.03)) !important; }
-.link-mode .lr-ring { border-color: rgba(255,140,60,.75); box-shadow: 0 0 18px rgba(255,90,0,.5); }
-.link-mode .lr-me { background: conic-gradient(from 200deg, #ff2d2d, #ff6a00, #ffb347, #ff6a00, #ff2d2d); box-shadow: 0 0 30px rgba(255,90,0,.7), 0 0 60px rgba(255,40,40,.35); }
-.link-mode .lr-dev { background: rgba(40,10,4,.7); color: #ffb37a; border: 1px solid rgba(255,180,120,.4); box-shadow: 0 0 16px rgba(255,90,0,.45); }
-.link-mode .lr-cap small { color: #ffc9a8; }
-.link-mode :is(.lt-ico, .dev-btn > i, .ap-dev-ico) { background: linear-gradient(135deg, var(--lk-2), var(--lk-1)) !important; color: #fff !important; box-shadow: 0 0 16px rgba(255,80,0,.6); }
-.link-mode .lt.done .lt-ico { background: linear-gradient(135deg, #ff8a3d, #ffb347) !important; }
-.link-mode .lt-text small, .link-mode .dev-btn small, .link-mode .ap-dev-text small { color: #ffcfb3 !important; }
-.link-mode .lt-bar { background: rgba(255,255,255,.12); }
-.link-mode .lt-bar i { background: linear-gradient(90deg, #ff2d2d, #ff6a00, #ffb347); box-shadow: 0 0 12px rgba(255,100,0,.8); }
-.link-mode .btn.filled, .link-mode .ap-signin, .link-mode .ob-google { background: linear-gradient(135deg, var(--lk-2), var(--lk-1)) !important; color: #fff !important; box-shadow: 0 6px 22px rgba(255,70,0,.5); }
-/* Sent folder */
-.link-sent { border-radius: 22px; padding: 0; }
-.link-sent summary { list-style: none; display: flex; align-items: center; gap: 12px; padding: 12px 14px; cursor: pointer; }
-.link-sent summary::-webkit-details-marker { display: none; }
-.link-sent summary b { flex: 1; font-size: 14.5px; } .link-sent summary small { color: #ffcfb3; font-size: 12.5px; }
-.ls-ico { width: 38px; height: 38px; border-radius: 13px; display: grid; place-items: center; background: linear-gradient(135deg, #7a1a05, #c2410c); color: #ffd6bd; }
-.ls-ico svg, .ls-chev { width: 20px; height: 20px; }
-.ls-chev { transition: transform .4s cubic-bezier(.34,1.4,.64,1); }
-.link-sent[open] .ls-chev { transform: rotate(180deg); }
-.ls-list { display: flex; flex-direction: column; gap: 6px; padding: 0 8px 8px; animation: lsIn .4s cubic-bezier(.2,0,0,1); }
-.ls-list .lt { background: rgba(255,255,255,.06) !important; box-shadow: none !important; }
-.ls-list .lt::after { display: none; }
-@keyframes lsIn { from { opacity: 0; transform: translateY(-6px); } }
-:root.no-motion .link-mode *::after { animation: none !important; }
+.link-m3 .link-radar { height: 168px; border-radius: 36px; background: var(--primary-container) !important; color: var(--on-primary-container); border: 0; box-shadow: none; }
+.link-m3 .lr-ring { border: 0; background: color-mix(in srgb, var(--primary) 16%, transparent); width: 96px; height: 96px; margin: -48px; animation: lrPulse 3.2s cubic-bezier(.2,0,0,1) infinite; }
+.link-m3 .lr-me { width: 64px; height: 64px; margin: -32px; background: var(--primary); color: var(--on-primary); box-shadow: none;
+  border-radius: 42% 58% 61% 39% / 45% 45% 55% 55%; animation: lkMorph 8s ease-in-out infinite; }
+@keyframes lkMorph { 0%, 100% { border-radius: 42% 58% 61% 39% / 45% 45% 55% 55%; } 33% { border-radius: 60% 40% 38% 62% / 55% 60% 40% 45%; } 66% { border-radius: 36% 64% 52% 48% / 40% 52% 48% 60%; } }
+.link-m3 .lr-dev { background: var(--surface); color: var(--primary); box-shadow: 0 2px 6px rgba(0,0,0,.12); }
+.link-m3 .lr-cap b { color: var(--on-primary-container); font-size: 16px; } .link-m3 .lr-cap small { color: color-mix(in srgb, var(--on-primary-container) 75%, transparent); }
+.link-m3 :is(.dev-btn, .ap-dev) { border-radius: 28px !important; background: var(--surface-container-high) !important; border: 0; min-height: 68px;
+  transition: border-radius .45s cubic-bezier(.34,1.4,.64,1), transform .35s cubic-bezier(.34,1.4,.64,1), background-color .2s !important; }
+.link-m3 :is(.dev-btn, .ap-dev):hover { background: var(--surface-container-highest) !important; }
+.link-m3 :is(.dev-btn, .ap-dev):active { border-radius: 16px !important; transform: scale(.97); }
+.link-m3 :is(.dev-btn > i, .ap-dev-ico) { background: var(--secondary-container) !important; color: var(--on-primary-container) !important; border-radius: 16px !important; box-shadow: none; }
+.link-m3 :is(.dev-btn .send, .ap-send) { color: var(--primary); }
+.link-m3 .lt { border-radius: 24px; background: var(--surface-container-high); border: 0; box-shadow: none; padding: 12px 14px; }
+.link-m3 .lt-ico { border-radius: 14px; background: var(--primary); color: var(--on-primary); box-shadow: none; }
+.link-m3 .lt.done .lt-ico { background: var(--tertiary-container); color: var(--on-surface); } .link-m3 .lt.failed .lt-ico { background: #b3261e; color: #fff; }
+/* M3 Expressive thick progress: indicator + small gap + track + stop dot */
+.link-m3 .lt-bar { position: relative; height: 8px; border-radius: 4px; background: var(--secondary-container); overflow: visible; margin-top: 4px; }
+.link-m3 .lt-bar::after { content: ""; position: absolute; right: 0; top: 2px; width: 4px; height: 4px; border-radius: 50%; background: var(--primary); }
+.link-m3 .lt-bar i { height: 8px; border-radius: 4px; background: var(--primary); box-shadow: 4px 0 0 var(--surface-container-high); }
+.link-m3 .link-sent { border-radius: 24px; background: var(--surface-container-high); border: 0; box-shadow: none; }
+.link-m3 .link-sent summary small { color: var(--on-surface-variant); }
+.link-m3 .ls-ico { background: var(--tertiary-container); color: var(--on-surface); border-radius: 14px; }
+.link-m3 .ls-list .lt { background: var(--surface-container) !important; }
+.link-m3 :is(.btn.tonal, .btn.text) { background: var(--secondary-container) !important; color: var(--on-primary-container) !important; border-radius: 20px; transition: border-radius .4s cubic-bezier(.34,1.4,.64,1); }
+.link-m3 :is(.btn.tonal, .btn.text):active { border-radius: 12px; }
+.link-m3 .share-preview { border-radius: 20px; background: var(--surface-container-high); }
 .reset-card .btn.danger { background: #c5221f; color: #fff; }
 .pp-card.reset .pp-body { text-align: center; padding-top: 20px; }
 .rs-ico { font-size: 42px; }
