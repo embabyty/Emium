@@ -213,6 +213,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        if (intent.getBooleanExtra("binkxUpdate", false)) { if (uiReady) send("openUpdate", new JSONObject()); return; }
         String target = openTargetFrom(intent);
         if (target == null) return;
         if (uiReady) send("open", obj("url", target));

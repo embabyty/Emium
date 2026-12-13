@@ -1027,3 +1027,19 @@ body.html-fullscreen #stage::after { display: none; }
 .tab.paired-r { border-top-left-radius: 6px; border-bottom-left-radius: 6px; }
 .tab.paired-l::after, .tab.paired-r::after { content: ""; position: absolute; left: 10px; right: 10px; bottom: 2px; height: 3px; border-radius: 2px; background: var(--tab-c); opacity: .55; }
 .tab.drag-pair { box-shadow: 0 0 0 2px var(--tab-c) inset; transform: scale(1.04); transition: transform .3s var(--spring); }
+/* resizable pair divider (double-click to reset to 50/50) */
+#views { --split: 50%; }
+#views.split webview.half-l { right: calc(100% - var(--split) + 4px); }
+#views.split webview.half-r { left: calc(var(--split) + 4px); }
+#views.split::after { display: none; }
+#splitBar { display: none; position: absolute; top: 0; bottom: 0; left: var(--split); width: 16px; margin-left: -8px; z-index: 6; cursor: col-resize; touch-action: none; }
+#views.split #splitBar { display: block; }
+#splitBar i { position: absolute; top: 50%; left: 50%; width: 4px; height: 44px; margin: -22px 0 0 -2px; border-radius: 2px; background: var(--outline-variant); transition: height .35s var(--spring), margin .35s var(--spring), background-color .2s, width .2s; }
+#splitBar:hover i, #views.resizing #splitBar i { height: 88px; margin-top: -44px; width: 6px; margin-left: -3px; background: var(--primary); }
+#views.resizing webview { filter: blur(14px) saturate(1.1); transition: filter .2s, left 0s, right 0s; pointer-events: none; }
+#views.split webview { transition: filter .35s ease, left .5s var(--spring), right .5s var(--spring); }
+/* NTP search keeps its rainbow glow on Windows */
+.ntp-search { animation: rainbowGlow 6s linear infinite; }
+/* zoom chip sits snug when the copy button's hidden, then slides over as it appears */
+#copyBtn { width: 0; min-width: 0; margin: 0; padding: 0; overflow: hidden; transition: width .4s var(--spring), opacity .2s, margin .4s var(--spring); }
+#omnibox:hover #copyBtn, #copyBtn.done, #copyBtn:focus-visible { width: 32px; margin: 0 2px; }

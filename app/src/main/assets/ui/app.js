@@ -46,7 +46,7 @@ function springEasing(zeta, samples = 48) {
   return `linear(${pts.join(', ')})`;
 }
 // phones get a calmer spring: a small overshoot, then settle
-const SPRING = springEasing(window.innerWidth < 720 ? 0.7 : 0.52), SPRING_SUBTLE = springEasing(0.88);
+const SPRING = springEasing(0.74), SPRING_SUBTLE = SPRING; // one style everywhere: smooth with a slight bounce
 const springOk = CSS.supports('transition-timing-function', SPRING);
 let EASE = springOk ? SPRING : 'cubic-bezier(.34,1.56,.64,1)';
 let MOTION = 1;
@@ -54,7 +54,7 @@ function applyMotion(mode) {
   document.documentElement.classList.toggle('no-motion', mode === 'off');
   MOTION = mode === 'off' ? 0 : 1;
   if (springOk) {
-    EASE = mode === 'subtle' ? SPRING_SUBTLE : SPRING;
+    EASE = SPRING;
     document.documentElement.style.setProperty('--spring', EASE);
   }
 }
@@ -193,6 +193,7 @@ const settings = Object.assign({
   name: '', oled: false, theme: 'rainbow', mode: 'system', motion: 'bouncy', engine: 'google', suggestions: true,
   showClaude: true, ntpGreeting: true, ntpShortcuts: true, startup: 'continue', desktop: false, adblock: false, textSize: '100', darkPages: true
 }, store.get('settings', {}));
+if (settings.motion === 'subtle') settings.motion = 'bouncy'; // old mode folded into the single smooth style
 function saveSettings() {
   store.set('settings', settings);
   pushPrefs();
@@ -389,7 +390,8 @@ window.fromNative = (ev, d) => {
     case 'back': handleBack(); break;
     case 'toast': notify({ title: d.title }); break;
     case 'pause': saveSession(true); pausedAt = Date.now(); break;
-    case 'resume': if (pausedAt && Date.now() - pausedAt > 30 * 60e3) checkUpdate(true); break;
+    case 'resume': if (Date.now() - lastUpdateCheck > 10 * 60e3 || d.fromUpdateNotification) checkUpdate(true); break;
+    case 'openUpdate': checkUpdate(true); break;
     case 'update': onUpdateInfo(d); break;
     case 'hold': onHold(d); break;
     case 'updateState': BinkxUpdate.state(d); break;
@@ -419,7 +421,7 @@ function backAvailable() {
 const BAR_FULL = 70, BAR_MINI = 50, BAR_TABLET = 100;
 const PAGE_BOTTOM = 0; // pages run right down to the gesture bar; the bar floats over them
 // the page floats as a rounded card: radius, side margin, top gap
-const pageCard = () => isTablet() ? { r: 22, side: 10, gap: 6 } : { r: 18, side: 0, gap: 0 };
+const pageCard = () => isTablet() ? { r: 22, side: 10, gap: 6 } : { r: 28, side: 0, gap: 0 };
 function applyPageStyle() { const c = pageCard(); if (N.setPageStyle) N.setPageStyle(c.r, c.side, c.gap); }
 let barCollapsed = false;
 let lastUi = '';
@@ -723,6 +725,7 @@ function hideOverlay(name) {
   syncUi();
 }
 function closeTopOverlay() {
+  if (overlay === 'update') return; // can't back out of a required update
   if (overlay === 'action') return closeActionCard();
   if (overlay === 'search') closeSearch();
   else if (overlay === 'switcher') closeSwitcher();
@@ -1165,16 +1168,17 @@ async function openSheet() {
   });
   $('#scrim').hidden = false;
   $('#scrim').animate([{ opacity: 0 }, { opacity: 1 }], { duration: dur(200) });
-  springIn($('#sheet'), { transform: 'translateY(100%)' }, 480);
+  springIn($('#sheet'), { transform: 'scale(.55)', opacity: 0 }, 460); // pops out of the ⋮ button like the Windows menu
 }
 async function closeSheet() {
   $('#scrim').animate([{ opacity: 1 }, { opacity: 0 }], { duration: dur(220), fill: 'forwards' }).onfinish = function () { $('#scrim').hidden = true; this.cancel(); };
-  await springOut($('#sheet'), { transform: 'translateY(-10px)' }, { transform: 'translateY(100%)' }, 300);
+  await springOut($('#sheet'), { transform: 'scale(1.02)' }, { transform: 'scale(.55)', opacity: 0 }, 280);
   hideOverlay('sheet');
 }
 $('#scrim').onclick = () => closeSheet();
 // drag the sheet down to dismiss
 (() => {
+  if (!window.__sheetDrag) return; // the menu is a popover now: tap outside to close
   const sheet = $('#sheet');
   let sy = null, dy = 0;
   sheet.addEventListener('pointerdown', (e) => { if (e.target.closest('button') && !e.target.closest('.grabber')) return; sy = e.clientY; dy = 0; sheet.setPointerCapture(e.pointerId); });
@@ -1376,7 +1380,7 @@ function renderPanel() {
     return;
   }
 
-  if (panelKind === 'settings') renderSettings(body);
+  if (panelKind === 'settings') { renderSettings(body); settingsNav(body, body); }
   if (panelKind === 'share') renderSharePanel(body);
 }
 
@@ -1440,7 +1444,7 @@ function renderSettings(body) {
   look.appendChild(sw);
   segRow(look, 'Appearance', 'mode', [['system', 'System'], ['light', 'Light'], ['dark', 'Dark']], () => themeSwap(applyMode));
   switchRow(look, 'oled', 'OLED black', 'Pure black in dark mode — easy on your eyes (and battery) at night', () => themeSwap(applyMode));
-  segRow(look, 'Animations', 'motion', [['bouncy', 'Bouncy'], ['subtle', 'Subtle'], ['off', 'Off']], () => applyMotion(settings.motion));
+  segRow(look, 'Animations', 'motion', [['bouncy', 'Smooth'], ['off', 'Off']], () => applyMotion(settings.motion));
 
   const ntp = section('New tab page');
   switchRow(ntp, 'ntpGreeting', 'Greeting', '', renderNtp);
@@ -1767,11 +1771,17 @@ BinkxUpdate.init({
   manual: (i) => createTab('https://github.com/oscarowkr/Binkx-Browser/releases/latest'),
   installingText: 'Opening the installer…'
 });
-function checkUpdate(force) { if (!N.checkUpdate) return; updateForce = force; N.checkUpdate(); }
+let lastUpdateCheck = 0;
+function checkUpdate(force) { if (!N.checkUpdate) return; updateForce = force; lastUpdateCheck = Date.now(); N.checkUpdate(); }
+async function showUpdateGate(d) {
+  // the gate must own the whole screen (and its touches) — otherwise taps fall through to the web page
+  if (!overlayOpen('update')) await showOverlay('update');
+  BinkxUpdate.show(d);
+}
 function onUpdateInfo(d) {
   if (!d || !d.newer) return;
-  if (updateForce || BinkxUpdate.showing) return BinkxUpdate.show(d); // opened the app with an old version: update first
-  notify({ title: `Binkx ${d.version} is here`, sub: 'Update in one tap — your tabs stay put', icon: 'download', action: 'Update', onAction: () => BinkxUpdate.show(d), timeout: 15000 });
+  if (updateForce || BinkxUpdate.showing) return showUpdateGate(d); // opened the app with an old version: update first
+  notify({ title: `Binkx ${d.version} is here`, sub: 'Update in one tap — your tabs stay put', icon: 'download', action: 'Update', onAction: () => showUpdateGate(d), timeout: 15000 });
 }
 setInterval(() => checkUpdate(false), 4 * 3600e3);
 

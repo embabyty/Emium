@@ -67,6 +67,7 @@ function createWindow() {
   });
   try { win.setIcon(ICON); } catch {}
   win.loadFile(path.join(APP_DIR, 'ui', 'index.html'));
+  win.webContents.once('did-finish-load', () => setTimeout(() => ghGate(), 1200)); // update gate on launch
 
   win.webContents.on('console-message', (e, level, message, line, sourceId) => {
     const lvl = typeof e.level === 'string' ? e.level : level;
@@ -389,18 +390,34 @@ const newerThan = (a, b) => {
   for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
   return false;
 };
+function getJson(url) {
+  // Electron's net first; plain https as a fallback (follows redirects)
+  return net.fetch(url, { headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'Binkx-Browse' } })
+    .then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+    .catch(() => new Promise((res, rej) => {
+      require('https').get(url, { headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'Binkx-Browse' } }, (r) => {
+        let b = ''; r.on('data', (c) => b += c); r.on('end', () => { try { r.statusCode === 200 ? res(JSON.parse(b)) : rej(new Error('HTTP ' + r.statusCode)); } catch (e) { rej(e); } });
+      }).on('error', rej);
+    }));
+}
 async function ghLatest() {
   try {
-    const r = await net.fetch(GH_LATEST, { headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'Binkx-Browse' } });
-    if (!r.ok) return { offline: true };
-    const j = await r.json();
+    const j = await getJson(GH_LATEST);
     const version = String(j.tag_name || '').replace(/^v/, '').replace(/-.*$/, '');
     const exe = (j.assets || []).find((a) => /\.exe$/i.test(a.name));
-    return { version, current: VERSION, newer: newerThan(version, VERSION), exe: exe && exe.browser_download_url, page: j.html_url, notes: j.body || '' };
-  } catch (e) { return { offline: true }; }
+    const info = { version, current: VERSION, newer: newerThan(version, VERSION), exe: exe && exe.browser_download_url, page: j.html_url, notes: j.body || '' };
+    log('update check: latest ' + version + ', running ' + VERSION + (info.newer ? ' → update needed' : ''));
+    return info;
+  } catch (e) { log('update check failed: ' + e.message); return { offline: true }; }
 }
-ipcMain.handle('clip:read', () => clipboard.readText());
-ipcMain.handle('clip:write', (_e, t) => { clipboard.writeText(String(t || '')); return true; });
+// opening Binkx (or coming back to it after a while) on an old version shows the update screen
+let ghLastCheck = 0;
+async function ghGate() {
+  ghLastCheck = Date.now();
+  const i = await ghLatest();
+  if (i.newer) send('gh:show', i);
+}
+app.on('browser-window-focus', () => { if (Date.now() - ghLastCheck > 30 * 60e3) ghGate(); });
 ipcMain.handle('gh:check', () => ghLatest());
 ipcMain.handle('gh:install', async (_e, url) => {
   try {

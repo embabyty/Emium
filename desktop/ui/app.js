@@ -33,14 +33,14 @@ function springEasing(zeta, omega = 14, samples = 64) {
   }
   return `linear(${pts.join(', ')})`;
 }
-const SPRING = springEasing(0.62);       // ~8% overshoot — "overshoot slightly then settle"
+const SPRING = springEasing(0.74); // one style everywhere: smooth with a slight bounce       // ~8% overshoot — "overshoot slightly then settle"
 const SPRING_SOFT = springEasing(0.75);  // ~3% overshoot
 if (CSS.supports('transition-timing-function', SPRING)) {
   document.documentElement.style.setProperty('--spring', SPRING);
   document.documentElement.style.setProperty('--spring-soft', SPRING_SOFT);
 }
 const springOk = CSS.supports('transition-timing-function', SPRING);
-const SPRING_SUBTLE = springEasing(0.9);
+const SPRING_SUBTLE = SPRING;
 let EASE_SPRING = springOk ? SPRING : 'cubic-bezier(.34,1.56,.64,1)';
 let MOTION_SCALE = 1; // 0 = animations off
 
@@ -49,7 +49,7 @@ function applyMotion(mode) {
   const root = document.documentElement;
   root.classList.toggle('no-motion', mode === 'off');
   MOTION_SCALE = mode === 'off' ? 0 : 1;
-  const curve = mode === 'subtle' ? SPRING_SUBTLE : SPRING;
+  const curve = SPRING;
   if (springOk) {
     EASE_SPRING = curve;
     root.style.setProperty('--spring', curve);
@@ -272,6 +272,7 @@ if ('restoreSession' in settings) { // migrate the v1.0 setting
   delete settings.restoreSession;
 }
 const MAIN_PREFS = ['blockPopups', 'adblock', 'dnt', 'clearOnExit', 'askDownload', 'spellcheck', 'smoothScroll', 'hwAccel'];
+if (settings.motion === 'subtle') settings.motion = 'bouncy'; // old mode folded into the single smooth style
 function saveSettings() {
   store.set('settings', settings);
   const p = {};
@@ -528,6 +529,33 @@ function paintPairs() {
     t.el.classList.toggle('paired-r', !!mate && tabs[i - 1] === mate);
   });
 }
+/* drag the divider between a pair to resize the halves; both pages blur while you drag so it stays smooth */
+let splitPct = store.get('splitPct', 50);
+function setSplit(p) { splitPct = Math.max(22, Math.min(78, p)); $('#views').style.setProperty('--split', splitPct + '%'); }
+setSplit(splitPct);
+(() => {
+  const bar = document.createElement('div');
+  bar.id = 'splitBar';
+  bar.innerHTML = '<i></i>';
+  $('#views').appendChild(bar);
+  bar.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    bar.setPointerCapture(e.pointerId);
+    const views = $('#views');
+    views.classList.add('resizing');
+    const r = views.getBoundingClientRect();
+    const move = (ev) => setSplit((ev.clientX - r.left) / r.width * 100);
+    const up = () => {
+      bar.removeEventListener('pointermove', move);
+      views.classList.remove('resizing');
+      store.set('splitPct', splitPct);
+    };
+    bar.addEventListener('pointermove', move);
+    bar.addEventListener('pointerup', up, { once: true });
+    bar.addEventListener('pointercancel', up, { once: true });
+  });
+  bar.addEventListener('dblclick', () => { setSplit(50); store.set('splitPct', 50); });
+})();
 function layoutViews(tab) {
   const mate = tab && tab.pair && tabs.find((x) => x.id === tab.pair);
   const views = $('#views');
@@ -1307,7 +1335,7 @@ function renderTray(filter = '') {
 
   if (kind === 'downloads') { closeTray(); openDownloads(); return; }
 
-  if (kind === 'settings') renderSettings(body);
+  if (kind === 'settings') { renderSettings(body); settingsNav(body, body.scrollHeight > body.clientHeight || getComputedStyle(body).overflowY !== 'visible' ? body : body.parentElement); }
 }
 
 function renderSettings(body) {
@@ -1399,7 +1427,7 @@ function renderSettings(body) {
   look.appendChild(sw);
   segRow(look, 'Appearance', 'mode', [['system', 'System'], ['light', 'Light'], ['dark', 'Dark']], () => themeSwap(applyMode));
   switchRow(look, 'oled', 'OLED black', 'Pure black in dark mode — easy on your eyes (and battery) at night', () => themeSwap(applyMode));
-  segRow(look, 'Animations', 'motion', [['bouncy', 'Bouncy'], ['subtle', 'Subtle'], ['off', 'Off']], (v) => applyMotion(v));
+  segRow(look, 'Animations', 'motion', [['bouncy', 'Smooth'], ['off', 'Off']], (v) => applyMotion(v));
   switchRow(look, 'compact', 'Compact mode', 'Slimmer tabs and toolbar', applyLook);
   switchRow(look, 'showClaude', 'Show Claude button', 'Pinned in the toolbar', applyLook);
   switchRow(look, 'showHome', 'Show home button', '', applyLook);
@@ -2186,7 +2214,6 @@ function showOnboarding() {
   if (store.get('onboarded', 0) < ONBOARD_VERSION) showOnboarding();
   window.__binkxStarted = true;
   // opened Binkx on an old version: update first (one click, silent install, reopens itself)
-  if (api.ghCheck) api.ghCheck().then((i) => { if (i && i.newer) BinkxUpdate.show(i); });
 })();
 BinkxUpdate.init({
   wordmark: () => { const l = document.querySelector('.wm-letter'); return l ? l.parentElement.innerHTML : 'Binkx'; },
