@@ -1043,3 +1043,12 @@ body.html-fullscreen #stage::after { display: none; }
 /* zoom chip sits snug when the copy button's hidden, then slides over as it appears */
 #copyBtn { width: 0; min-width: 0; margin: 0; padding: 0; overflow: hidden; transition: width .4s var(--spring), opacity .2s, margin .4s var(--spring); }
 #omnibox:hover #copyBtn, #copyBtn.done, #copyBtn:focus-visible { width: 32px; margin: 0 2px; }
+/* resize blur v2: blur stays inside each half (clipped to its rounded card) + a tint in the tab's colour */
+#views.split webview { clip-path: inset(0 round 26px); }
+#views.resizing webview { filter: blur(18px); }
+#views.split.resizing::before, #views.split.resizing::after {
+  content: ""; display: block; position: absolute; top: 0; bottom: 0; z-index: 4; pointer-events: none; border-radius: 26px; margin: 0; width: auto; height: auto;
+  background: color-mix(in srgb, var(--primary) 26%, transparent); backdrop-filter: none; animation: tintIn .2s ease-out; }
+#views.split.resizing::before { left: 0; right: calc(100% - var(--split) + 4px); }
+#views.split.resizing::after { left: calc(var(--split) + 4px); right: 0; }
+@keyframes tintIn { from { opacity: 0; } }

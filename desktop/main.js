@@ -419,6 +419,8 @@ async function ghGate() {
 }
 app.on('browser-window-focus', () => { if (Date.now() - ghLastCheck > 30 * 60e3) ghGate(); });
 ipcMain.handle('gh:check', () => ghLatest());
+ipcMain.handle('clip:read', () => clipboard.readText());
+ipcMain.handle('clip:write', (_e, t) => { clipboard.writeText(String(t || '')); return true; });
 ipcMain.handle('gh:install', async (_e, url) => {
   try {
     const r = await net.fetch(url, { headers: { 'User-Agent': 'Binkx-Browse' } });
