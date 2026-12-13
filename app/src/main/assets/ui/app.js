@@ -1611,7 +1611,7 @@ let signInWaiter = null;
 function onAccount(d) {
   if (d.error) {
     if (d.error === 'setup') notify({ title: 'Google sign-in isn’t set up yet', sub: 'Add your client ID — see GOOGLE_SETUP.md', icon: 'person', timeout: 7000 });
-    else if (!/cancel/i.test(d.error)) notify({ title: 'Sign-in didn’t finish', sub: d.error, icon: 'warn' });
+    else if (d.error !== 'cancelled') notify({ title: 'Sign-in didn’t finish', sub: d.error, icon: 'warn', timeout: 12000 });
     signInWaiter && signInWaiter(false);
     return;
   }
