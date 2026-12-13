@@ -130,6 +130,12 @@ public class MainActivity extends Activity {
     private boolean desktopMode = false;
     private boolean pageDark = false;
     private String pendingUpdateUrl = null;
+    // looks along the bottom strip of the page for fixed/sticky things you can tap (bottom nav bars, cookie buttons, chat bubbles…)
+    private static final String PROBE_JS = "(()=>{try{const H=innerHeight,W=innerWidth,Z=__ZONE__;"
+            + "const tap=e=>e.closest('a,button,input,select,textarea,label,summary,[role=button],[role=tab],[role=link],[onclick],[tabindex]');"
+            + "const fixed=e=>{for(let n=e;n&&n!==document.body&&n!==document.documentElement;n=n.parentElement){const p=getComputedStyle(n).position;if(p==='fixed'||p==='sticky')return true;}return false;};"
+            + "for(const y of [H-12,H-Z*0.35,H-Z*0.7])for(let x=W*0.08;x<W;x+=W*0.12){const e=document.elementFromPoint(x,y);if(e&&tap(e)&&fixed(e))return true;}"
+            + "return false;}catch(e){return false;}})()";
     private final java.util.Map<Integer, PageDownloads> pageDownloads = new HashMap<>();   // pages follow Binkx dark mode
     private int textZoom = 100;         // page text size (%), ignores the system font scale
     private String mobileUA, desktopUA;
@@ -553,6 +559,15 @@ public class MainActivity extends Activity {
                     default:
                         v.setAlpha(1); v.setScaleX(1); v.setScaleY(1); v.setTranslationX(0); v.setTranslationY(0);
                 }
+            });
+        }
+        /** smart bar: does the page have its own fixed, tappable buttons in the strip where Binkx's bar floats? */
+        @JavascriptInterface public void probeBottom(int id, int zonePx) {
+            main.post(() -> {
+                WebView w = tabs.get(id);
+                if (w == null) return;
+                w.evaluateJavascript(PROBE_JS.replace("__ZONE__", String.valueOf(zonePx)),
+                        v -> send("bottomProbe", obj("id", id, "hit", "true".equals(v))));
             });
         }
         @JavascriptInterface public void downloadImage(int id, String src) {

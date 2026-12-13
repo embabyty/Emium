@@ -349,7 +349,8 @@ window.fromNative = (ev, d) => {
       if (d.on) { tab.error = null; tab.progress = Math.max(tab.progress, 8); }
       else tab.progress = 100;
       if (tab.id === activeId) renderBar();
-      if (!d.on) saveSession();
+      if (!d.on) { saveSession(); scheduleProbe(tab, 900); }
+      else if (tab.smart) { tab.smart = false; if (tab.id === activeId) syncUi(); } // new page: start fresh
       break;
     case 'progress': if (tab) { tab.progress = d.p; if (tab.id === activeId) renderProgress(); } break;
     case 'title':
@@ -364,7 +365,9 @@ window.fromNative = (ev, d) => {
       tab.canBack = d.canBack; tab.canFwd = d.canFwd;
       if (tab.id === activeId) render();
       break;
+    case 'bottomProbe': if (tab) onBottomProbe(tab, d.hit); break;
     case 'scroll':
+      if (tab && tab.id === activeId) scheduleProbe(tab);
       if (!tab || tab.id !== activeId || overlay) return;
       if (d.y < 24 || d.dy < -6) expandBar();
       else if (d.dy > 6 && d.y > 80) collapseBar();
@@ -435,7 +438,8 @@ function syncUi() {
   const full = !visible || !!overlay;
   const tablet = isTablet();
   document.documentElement.classList.toggle('tablet', tablet);
-  const collapsed = !tablet && barCollapsed && visible && !overlay;
+  const collapsed = !tablet && (barCollapsed || smartOn()) && visible && !overlay && !smartPeek;
+  $('#bar').classList.toggle('smart', smartOn() && !overlay);
   $('#bar').classList.toggle('collapsed', collapsed);
   $('#bar').classList.toggle('page', visible);
   const barH = tablet ? BAR_TABLET : collapsed ? BAR_MINI : BAR_FULL;
@@ -443,10 +447,10 @@ function syncUi() {
   const nEl = $('#notifs');
   const notifH = nEl.childElementCount ? nEl.getBoundingClientRect().height + 16 : 0;
   // page always keeps the slim bar's space; the full bar floats over the bottom of the page (like Safari)
-  const key = [full, barH + notifH, tablet].join();
+  const key = [full, barH + notifH, tablet, smartOn()].join();
   if (key !== lastUi) {
     lastUi = key;
-    N.setUi(full, Math.ceil(barH + notifH), tablet ? BAR_TABLET : 0, tablet ? 0 : PAGE_BOTTOM);
+    N.setUi(full, Math.ceil(barH + notifH), tablet ? BAR_TABLET : 0, tablet ? 0 : (smartOn() ? BAR_MINI : PAGE_BOTTOM));
   }
   const shown = visible ? tab.id : -1;
   if (shown !== lastShown) { lastShown = shown; N.showTab(shown); }
@@ -455,7 +459,25 @@ function syncUi() {
   N.setBackEnabled(backAvailable());
 }
 // tapping the slim (scrolled) bar opens it back up instead of doing whatever's under your finger
-$('#bar').addEventListener('click', (e) => { if (barCollapsed && !isTablet()) { e.stopPropagation(); e.preventDefault(); expandBar(); } }, true);
+$('#bar').addEventListener('click', (e) => {
+  if (smartOn() && !smartPeek && !overlay) { e.stopPropagation(); e.preventDefault(); smartPeek = true; syncUi(); clearTimeout(smartPeekT); smartPeekT = setTimeout(() => { smartPeek = false; syncUi(); }, 5000); return; }
+  if (barCollapsed && !isTablet()) { e.stopPropagation(); e.preventDefault(); expandBar(); }
+}, true);
+/* ---------- smart bar ----------
+   If the website has its own fixed buttons along the bottom (nav bars, cookie banners, chat buttons…),
+   Binkx's bar slims down and the page makes room above it, so nothing important is ever hidden. */
+let smartPeek = false, smartPeekT = 0, probeTimer = 0;
+const smartOn = () => { const t = activeTab(); return !!(t && t.smart && !isTablet()); };
+function scheduleProbe(tab, wait = 650) {
+  if (!N.probeBottom || isTablet()) return;
+  clearTimeout(probeTimer);
+  probeTimer = setTimeout(() => { if (tab.id === activeId && tab.url && !tab.smart) N.probeBottom(tab.id, BAR_FULL + 12); }, wait);
+}
+function onBottomProbe(tab, hit) {
+  if (!hit || tab.smart) return;
+  tab.smart = true;
+  if (tab.id === activeId) { smartPeek = false; syncUi(); }
+}
 function collapseBar() { if (!barCollapsed && !isTablet()) { barCollapsed = true; syncUi(); } }
 function expandBar() { if (barCollapsed) { barCollapsed = false; syncUi(); } }
 window.addEventListener('resize', () => {

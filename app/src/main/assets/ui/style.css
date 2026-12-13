@@ -824,3 +824,31 @@ body { font-size: 15.5px; }
 /* inner search pill squares off on the right where the two bars meet */
 .nav-island .pill { border-radius: 25px 8px 8px 25px; }
 #bar.collapsed .nav-island .pill { border-radius: 20px; }
+
+/* v1.7 rainbow glow: a spinning rainbow edge + coloured light (no white), fading in/out smoothly.
+   Lives on ::before/::after so the bar itself never restarts its own animations. */
+@keyframes glowColours {
+  0%, 100% { box-shadow: -6px 0 16px -4px #4285f4, 6px 0 16px -4px #34a853, 0 -5px 14px -5px #ea4335, 0 5px 14px -5px #fbbc04, -5px -5px 14px -6px #f538a0, 5px 5px 14px -6px #24c1e0, 5px -5px 14px -6px #ff7a00, -5px 5px 14px -6px #a142f4; }
+  33% { box-shadow: -6px 0 16px -4px #f538a0, 6px 0 16px -4px #ff7a00, 0 -5px 14px -5px #24c1e0, 0 5px 14px -5px #a142f4, -5px -5px 14px -6px #34a853, 5px 5px 14px -6px #4285f4, 5px -5px 14px -6px #fbbc04, -5px 5px 14px -6px #ea4335; }
+  66% { box-shadow: -6px 0 16px -4px #fbbc04, 6px 0 16px -4px #a142f4, 0 -5px 14px -5px #34a853, 0 5px 14px -5px #f538a0, -5px -5px 14px -6px #ff7a00, 5px 5px 14px -6px #ea4335, 5px -5px 14px -6px #4285f4, -5px 5px 14px -6px #24c1e0; }
+}
+@property --ang { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+@keyframes ringSpin { to { --ang: 360deg; } }
+:is(#omnibox, .ntp-search, .search-field) { position: relative; isolation: isolate; }
+:is(#omnibox, .ntp-search, .search-field)::before {
+  content: ""; display: block !important; position: absolute; inset: -2px; border-radius: inherit; padding: 2px; z-index: 3; pointer-events: none;
+  background: conic-gradient(from var(--ang), #4285f4, #a142f4, #f538a0, #ea4335, #ff7a00, #fbbc04, #34a853, #24c1e0, #4285f4);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
+  animation: ringSpin 4s linear infinite; opacity: 0; transition: opacity .4s ease;
+}
+:is(#omnibox, .ntp-search, .search-field)::after {
+  content: ""; display: block; position: absolute; inset: 0; border-radius: inherit; z-index: -1; pointer-events: none;
+  animation: glowColours 7s linear infinite; opacity: 0; transition: opacity .4s ease;
+}
+:is(#omnibox.focused, .ntp-search:focus-within, .search-field)::before { opacity: 1; }
+:is(#omnibox.focused, .ntp-search:focus-within, .search-field)::after { opacity: .9; }
+#omnibox.with-suggestions::after, #omnibox.with-suggestions::before, .ghost-search::before, .ghost-search::after { opacity: 0 !important; }
+/* the old glow lived on the bars themselves: switch it off (this is what made the home search replay its entrance) */
+#omnibox.focused, .ntp-search, .ntp-search:focus-within, .search-field { box-shadow: none !important; }
+#omnibox.focused, .search-field, .ntp-search:focus-within:not(#ntpSearch) { animation: none !important; }
+.ntp-search:focus-within { animation: none; }

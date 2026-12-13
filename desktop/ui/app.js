@@ -544,10 +544,18 @@ setSplit(splitPct);
   bar.id = 'splitBar';
   bar.innerHTML = '<i></i>';
   $('#views').appendChild(bar);
+  $('#views').insertAdjacentHTML('beforeend', '<div class="split-ico l"><img id="splitIcoL" alt=""></div><div class="split-ico r"><img id="splitIcoR" alt=""></div>');
   bar.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     bar.setPointerCapture(e.pointerId);
     const views = $('#views');
+    // each side's site icon floats in the middle of its half while you resize
+    const cur = activeTab(), mate = cur && tabs.find((x) => x.id === cur.pair);
+    if (cur && mate) {
+      const [l, r] = tabs.indexOf(cur) < tabs.indexOf(mate) ? [cur, mate] : [mate, cur];
+      $('.split-ico.l').innerHTML = `<img src="${esc(faviconFor(l.url))}" alt="">`;
+      $('.split-ico.r').innerHTML = `<img src="${esc(faviconFor(r.url))}" alt="">`;
+    }
     views.classList.add('resizing');
     const r = views.getBoundingClientRect();
     const move = (ev) => setSplit((ev.clientX - r.left) / r.width * 100, true);
