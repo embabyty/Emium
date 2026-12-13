@@ -988,3 +988,42 @@ body.html-fullscreen #stage::after { display: none; }
 #loadbar.done { height: 6px; }
 #loadbar svg { transition: scale .35s cubic-bezier(.2,0,0,1), opacity .4s .15s; transform-origin: 50% 50%; }
 #loadbar.done svg { scale: 1 0; opacity: 0; }
+
+/* v1.5: thinner + brighter rainbow glow (tight colour halo, no muddy wash) */
+@keyframes rainbowGlow {
+  0%, 100% { box-shadow: 0 0 0 1.5px rgba(66,133,244,.85), -3px 0 10px -2px rgba(66,133,244,.9), 3px 0 10px -2px rgba(52,168,83,.9), 0 -3px 9px -3px rgba(234,67,53,.85), 0 3px 9px -3px rgba(251,188,4,.85); }
+  25% { box-shadow: 0 0 0 1.5px rgba(234,67,53,.85), -3px 0 10px -2px rgba(234,67,53,.9), 3px 0 10px -2px rgba(251,188,4,.9), 0 -3px 9px -3px rgba(52,168,83,.85), 0 3px 9px -3px rgba(66,133,244,.85); }
+  50% { box-shadow: 0 0 0 1.5px rgba(251,188,4,.85), -3px 0 10px -2px rgba(251,188,4,.9), 3px 0 10px -2px rgba(66,133,244,.9), 0 -3px 9px -3px rgba(234,67,53,.85), 0 3px 9px -3px rgba(52,168,83,.85); }
+  75% { box-shadow: 0 0 0 1.5px rgba(52,168,83,.85), -3px 0 10px -2px rgba(52,168,83,.9), 3px 0 10px -2px rgba(234,67,53,.9), 0 -3px 9px -3px rgba(66,133,244,.85), 0 3px 9px -3px rgba(251,188,4,.85); }
+}
+
+/* v1.5: same M3 Expressive wavy loader as mobile — fills up as the page loads, snaps full, flattens out */
+@property --lp { syntax: '<number>'; inherits: true; initial-value: 0; }
+@keyframes fakeLoad { from { --lp: .06; } 30% { --lp: .45; } to { --lp: .88; } }
+#loadbar { height: 6px; opacity: 0; transition: opacity .3s; }
+#loadbar.on { opacity: 1; animation: fakeLoad 9s cubic-bezier(.1,.6,.2,1) forwards; }
+#loadbar.done { opacity: 1; --lp: 1; }
+#loadbar svg { clip-path: inset(0 calc(100% - var(--lp) * 50%) 0 0); }
+#loadbar path { stroke-width: 3; }
+/* copy-link button: shows on hover, flips to a tick when copied */
+#copyBtn { display: grid; place-items: center; opacity: 0; transition: opacity .2s; }
+#omnibox:hover #copyBtn, #copyBtn.done, #copyBtn:focus-visible { opacity: 1; }
+#omnibox.with-suggestions #copyBtn { display: none; }
+#copyBtn svg { grid-area: 1 / 1; transition: transform .4s var(--spring), opacity .2s; }
+#copyBtn .ic-ok { opacity: 0; transform: scale(.3) rotate(-45deg); color: #1e8e3e; }
+#copyBtn.done .ic-copy { opacity: 0; transform: scale(.3); }
+#copyBtn.done .ic-ok { opacity: 1; transform: none; }
+
+/* ---------- Tab Pairs ---------- */
+#views webview { transition: left .5s var(--spring), right .5s var(--spring), width .5s var(--spring); }
+#views.split webview.half-l { right: calc(50% + 4px); width: auto; }
+#views.split webview.half-r { left: calc(50% + 4px); width: auto; }
+#views.split webview.mate { visibility: visible; pointer-events: auto; z-index: 0; }
+#views.split webview.half-l, #views.split webview.half-r { animation: pairIn .55s var(--spring); }
+@keyframes pairIn { from { transform: scale(.96); opacity: .5; } }
+#views.split::after { content: ""; position: absolute; top: 50%; left: 50%; width: 4px; height: 44px; margin: -22px 0 0 -2px; border-radius: 2px; background: var(--outline-variant); z-index: 5; pointer-events: none; }
+/* paired tabs join up in the strip (M3E connected shape) */
+.tab.paired-l { border-top-right-radius: 6px; border-bottom-right-radius: 6px; margin-right: -2px; }
+.tab.paired-r { border-top-left-radius: 6px; border-bottom-left-radius: 6px; }
+.tab.paired-l::after, .tab.paired-r::after { content: ""; position: absolute; left: 10px; right: 10px; bottom: 2px; height: 3px; border-radius: 2px; background: var(--tab-c); opacity: .55; }
+.tab.drag-pair { box-shadow: 0 0 0 2px var(--tab-c) inset; transform: scale(1.04); transition: transform .3s var(--spring); }

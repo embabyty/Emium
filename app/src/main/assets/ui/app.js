@@ -97,10 +97,23 @@ const HUES = [
   { h: 328, s: 80 }, { h: 266, s: 72 }, { h: 178, s: 70 }, { h: 24, s: 95 }
 ];
 const THEMES = [
-  { id: 'rainbow', name: 'Rainbow' }, { id: 'eden', name: 'Eden', h: 146, s: 55 }, { id: 'ocean', name: 'Ocean', h: 205, s: 85 },
-  { id: 'berry', name: 'Berry', h: 330, s: 75 }, { id: 'sunset', name: 'Sunset', h: 18, s: 90 }, { id: 'grape', name: 'Grape', h: 270, s: 65 },
-  { id: 'lemon', name: 'Lemon', h: 50, s: 95 }, { id: 'mint', name: 'Mint', h: 165, s: 60 }
+  { id: 'rainbow', name: 'Rainbow' },
+  { id: 'aurora', name: 'Aurora', hues: [[160, 65], [195, 80], [265, 60], [140, 55]] },
+  { id: 'candy', name: 'Candy', hues: [[330, 80], [280, 65], [350, 85], [300, 60]] },
+  { id: 'sunrise', name: 'Sunrise', hues: [[18, 90], [40, 95], [350, 80], [28, 90]] },
+  { id: 'eden', name: 'Eden', h: 146, s: 55 }, { id: 'ocean', name: 'Ocean', h: 205, s: 85 },
+  { id: 'berry', name: 'Berry', h: 330, s: 75 }, { id: 'sunset', name: 'Sunset', h: 18, s: 90 },
+  { id: 'grape', name: 'Grape', h: 270, s: 65 }, { id: 'lemon', name: 'Lemon', h: 50, s: 95 },
+  { id: 'mint', name: 'Mint', h: 165, s: 60 }, { id: 'cherry', name: 'Cherry', h: 355, s: 80 },
+  { id: 'peach', name: 'Peach', h: 28, s: 90 }, { id: 'forest', name: 'Forest', h: 128, s: 45 },
+  { id: 'teal', name: 'Teal', h: 182, s: 70 }, { id: 'indigo', name: 'Indigo', h: 232, s: 65 },
+  { id: 'lavender', name: 'Lavender', h: 258, s: 50 }, { id: 'rose', name: 'Rose', h: 342, s: 55 },
+  { id: 'graphite', name: 'Graphite', h: 220, s: 8 }
 ];
+// swatch look for a theme (used by settings + onboarding)
+const themeSwatchBg = (t) => t.id === 'rainbow' ? 'conic-gradient(#4285f4, #ea4335, #fbbc04, #34a853, #4285f4)'
+  : t.hues ? `conic-gradient(${t.hues.map(([h, s]) => hsl(h, s, 55)).join(', ')}, ${hsl(t.hues[0][0], t.hues[0][1], 55)})`
+  : `linear-gradient(135deg, ${hsl(t.h, t.s, 45)} 50%, ${hsl(t.h, 90, 85)} 50%)`;
 let isDark = false;
 const hsl = (h, s, l) => `hsl(${h} ${s}% ${l}%)`;
 function hslHex(h, s, l) {
@@ -109,7 +122,15 @@ function hslHex(h, s, l) {
   const f = (n) => Math.round(255 * (l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1))))).toString(16).padStart(2, '0');
   return '#' + f(0) + f(8) + f(4);
 }
-function tones(h, s) {
+
+// OLED: true-black surfaces for night time (dark mode only)
+function oledize(t, h) {
+  if (!isDark || !settings.oled) return t;
+  return Object.assign(t, { surface: '#000', c: hsl(h, 12, 5.5), ch: hsl(h, 10, 8.5), chh: hsl(h, 9, 12), secondaryContainer: hsl(h, 22, 15), container: hsl(h, 45, 20) },
+    t.dimL ? { dimL: [h, 0, 0] } : { surfaceDim: '#000' });
+}
+function tones(h, s) { return oledize(baseTones(h, s), h); }
+function baseTones(h, s) {
   const y = h >= 35 && h <= 75;
   if (!isDark) return {
     primary: hsl(h, Math.min(s, 85), y ? 33 : 42), onPrimary: '#fff', container: hsl(h, 92, y ? 82 : 88), onContainer: hsl(h, 75, 17),
@@ -150,6 +171,8 @@ function applyTheme() {
 }
 function themeHue(tab) {
   if (settings.theme === 'rainbow') return tab ? HUES[tab.hue] : HUES[0];
+  const mt = THEMES.find((t) => t.id === settings.theme);
+  if (mt && mt.hues) { const [h, s] = mt.hues[(tab ? tab.hue : 0) % mt.hues.length]; return { h, s }; }
   return THEMES.find((t) => t.id === settings.theme) || THEMES[1];
 }
 function tabTones(tab) { const hs = settings.theme === 'rainbow' ? HUES[tab.hue] : themeHue(); return tones(hs.h, hs.s); }
@@ -167,7 +190,7 @@ const DEFAULT_SHORTCUTS = [
   { name: 'Wikipedia', url: 'https://en.m.wikipedia.org' }, { name: 'BBC', url: 'https://www.bbc.co.uk' }, { name: 'Claude', url: 'https://claude.ai' }
 ];
 const settings = Object.assign({
-  name: '', theme: 'rainbow', mode: 'system', motion: 'bouncy', engine: 'google', suggestions: true,
+  name: '', oled: false, theme: 'rainbow', mode: 'system', motion: 'bouncy', engine: 'google', suggestions: true,
   showClaude: true, ntpGreeting: true, ntpShortcuts: true, startup: 'continue', desktop: false, adblock: false, textSize: '100', darkPages: true
 }, store.get('settings', {}));
 function saveSettings() {
@@ -219,11 +242,24 @@ function createTab(url = null, { background = false, after = null, ghost = false
   if (ghost) N.newGhostTab ? N.newGhostTab(tab.id, '') : N.newTab(tab.id, '');
   else N.newTab(tab.id, '');
   tab.created = true;
+  if (!background && !overlayOpen('switcher')) setTimeout(() => newTabReveal(url), 0);
   if (url && !background) startLoad(tab, url);
   if (!background || !activeId) activate(tab.id);
   else render();
   saveSession();
   return tab;
+}
+function newTabReveal(url) {
+  if (!MOTION) return;
+  if (url) return pageMotion('open');
+  const b = $('.tabs-btn') && $('.tabs-btn').getBoundingClientRect();
+  const scr = document.querySelector('.screen:not([hidden])');
+  if (!scr || !b) return;
+  const x = b.left + b.width / 2, y = b.top + b.height / 2, r = Math.hypot(Math.max(x, innerWidth - x), y);
+  scr.animate([{ clipPath: `circle(20px at ${x}px ${y}px)`, transform: 'scale(.96)' }, { clipPath: `circle(${r}px at ${x}px ${y}px)`, transform: 'none' }],
+    { duration: dur(560), easing: 'cubic-bezier(.2,0,0,1)' });
+  const tb = $('.tabs-btn span');
+  if (tb) tb.animate([{ transform: 'none' }, { transform: 'scale(1.35) rotate(-8deg)' }, { transform: 'none' }], { duration: dur(500), easing: EASE });
 }
 function startLoad(tab, url) {
   if (!tab.url) tab.fromNtp = true;
@@ -250,6 +286,8 @@ function closeTab(id) {
   const tab = tabs[i];
   if (tab.url && !tab.ghost) closedStack.push(tab.url);
   tabs.splice(i, 1);
+  const wasShown = activeId === id && !overlayOpen('switcher');
+  if (wasShown && tab.url) pageMotion('close');
   N.closeTab(id);
   if (tab.ghost && !ghostTabs().length && N.wipeGhost) {
     N.wipeGhost(); // last ghost tab gone: wipe its cookies & storage
@@ -261,10 +299,22 @@ function closeTab(id) {
     const sameKind = tabs.filter((t) => t.ghost === tab.ghost);
     const next = opener || sameKind[Math.min(i, sameKind.length - 1)] || tabs[Math.min(i, tabs.length - 1)];
     activate(next.id);
+    if (wasShown) setTimeout(() => pageMotion('open'), tab.url ? 120 : 0);
   } else render();
   saveSession();
 }
 const closedStack = [];
+function pageMotion(kind) {
+  if (!MOTION) return;
+  if (N.animatePage) N.animatePage(kind);
+  // the new-tab page / UI screens get the same motion
+  const scr = document.querySelector('.screen:not([hidden])');
+  if (!scr) return;
+  const k = { open: [{ transform: 'translateY(48px) scale(.9)', opacity: 0 }, { transform: 'none', opacity: 1 }],
+    left: [{ transform: 'translateX(-70px) scale(.96)', opacity: .4 }, { transform: 'none', opacity: 1 }],
+    right: [{ transform: 'translateX(70px) scale(.96)', opacity: .4 }, { transform: 'none', opacity: 1 }] }[kind];
+  if (k) scr.animate(k, { duration: dur(460), easing: EASE });
+}
 
 function navigate(input) {
   const url = resolveInput(input);
@@ -341,6 +391,7 @@ window.fromNative = (ev, d) => {
     case 'pause': saveSession(true); pausedAt = Date.now(); break;
     case 'resume': if (pausedAt && Date.now() - pausedAt > 30 * 60e3) checkUpdate(true); break;
     case 'update': onUpdateInfo(d); break;
+    case 'hold': onHold(d); break;
     case 'updateState': BinkxUpdate.state(d); break;
     case 'account': onAccount(d); break;
     case 'shareIn': onShareIn(d); break;
@@ -365,7 +416,7 @@ function backAvailable() {
 /* =========================================================
    LAYOUT SYNC — tells Android how much screen the UI needs
    ========================================================= */
-const BAR_FULL = 70, BAR_MINI = 34, BAR_TABLET = 100;
+const BAR_FULL = 70, BAR_MINI = 50, BAR_TABLET = 100;
 const PAGE_BOTTOM = 0; // pages run right down to the gesture bar; the bar floats over them
 // the page floats as a rounded card: radius, side margin, top gap
 const pageCard = () => isTablet() ? { r: 22, side: 10, gap: 6 } : { r: 18, side: 0, gap: 0 };
@@ -401,6 +452,8 @@ function syncUi() {
   if (secure !== lastSecure && N.setSecure) { lastSecure = secure; N.setSecure(secure); }
   N.setBackEnabled(backAvailable());
 }
+// tapping the slim (scrolled) bar opens it back up instead of doing whatever's under your finger
+$('#bar').addEventListener('click', (e) => { if (barCollapsed && !isTablet()) { e.stopPropagation(); e.preventDefault(); expandBar(); } }, true);
 function collapseBar() { if (!barCollapsed && !isTablet()) { barCollapsed = true; syncUi(); } }
 function expandBar() { if (barCollapsed) { barCollapsed = false; syncUi(); } }
 window.addEventListener('resize', () => {
@@ -594,6 +647,7 @@ $('#bar').addEventListener('click', (e) => {
     a1.onfinish = () => {
       if (go === 'next') { if (s.next) activate(s.next.id); else createTab(null, { ghost: !!(activeTab() && activeTab().ghost) }); }
       else activate(s.prev.id);
+      pageMotion(go === 'next' ? 'right' : 'left');
       face.getAnimations().forEach((a) => a.cancel()); peekL.getAnimations().forEach((a) => a.cancel()); peekR.getAnimations().forEach((a) => a.cancel());
       face.style.transform = peekL.style.transform = peekR.style.transform = '';
       face.animate([{ transform: `translateX(${go === 'next' ? 24 : -24}px)`, opacity: .6 }, { transform: 'none', opacity: 1 }], { duration: dur(420), easing: EASE });
@@ -654,6 +708,8 @@ $('#ghostSearch').onclick = () => openSearch();
    ========================================================= */
 let overlay = null;
 const overlayStack = [];
+const overlayOpen = (n) => overlayStack.includes(n);
+$('#pill').addEventListener('contextmenu', (e) => { e.preventDefault(); const t = activeTab(); if (t && t.url) copyText(t.url, 'Link copied'); });
 async function showOverlay(name) {
   overlayStack.push(name);
   overlay = name;
@@ -667,6 +723,7 @@ function hideOverlay(name) {
   syncUi();
 }
 function closeTopOverlay() {
+  if (overlay === 'action') return closeActionCard();
   if (overlay === 'search') closeSearch();
   else if (overlay === 'switcher') closeSwitcher();
   else if (overlay === 'sheet') closeSheet();
@@ -684,6 +741,71 @@ function closeAllOverlays() {
 
 /* ---------------- search ---------------- */
 let suggToken = 0;
+/* copy + paste made easy: chips above the search field */
+function renderSearchChips(tab) {
+  const box = $('#searchChips');
+  const clip = (N.getClipboard ? N.getClipboard() : '').trim();
+  const chips = [];
+  if (tab && tab.url) chips.push(['copy', 'Copy link', () => { copyText(tab.url, 'Link copied'); }]);
+  if (clip && clip.length < 2000 && !/\n/.test(clip) && !(tab && clip === tab.url)) {
+    chips.push(['search', 'Paste & go', () => navigate(resolveInput(clip))]);
+    chips.push(['edit', 'Paste', () => { const i = $('#searchInput'); i.value = clip; i.focus(); $('#searchClear').hidden = false; buildSuggestions(clip); }]);
+  }
+  if (tab && tab.url) chips.push(['send', 'Share', () => { closeSearch(); openPanel('share'); }]);
+  box.innerHTML = chips.map(([ic, l], i) => `<button class="s-chip" data-c="${i}"><svg><use href="#i-${ic}"/></svg>${esc(l)}</button>`).join('');
+  box.querySelectorAll('.s-chip').forEach((b) => b.onclick = () => { haptic('tap'); chips[b.dataset.c][2](); });
+  microTag(box);
+  if (MOTION) [...box.children].forEach((c, i) => c.animate([{ transform: 'translateY(10px) scale(.9)', opacity: 0 }, { transform: 'none', opacity: 1 }],
+    { duration: dur(420), delay: dur(120 + i * 40), easing: EASE, fill: 'backwards' }));
+}
+function copyText(text, msg) {
+  if (N.setClipboard) N.setClipboard(text); else navigator.clipboard && navigator.clipboard.writeText(text);
+  haptic('tap');
+  notify({ title: msg || 'Copied', sub: text.length > 60 ? text.slice(0, 60) + '…' : text, icon: 'copy', timeout: 2200 });
+}
+
+/* long-press an image or link on a web page */
+function onHold(d) {
+  const t = tabs.find((x) => x.id === d.id) || activeTab();
+  if (d.kind === 'image') {
+    actionCard({ img: d.src, title: 'Image', sub: d.src.startsWith('data:') ? 'Embedded image' : hostOf(d.src), actions: [
+      ['download', 'Download image', () => { N.downloadImage(d.id, d.src); notify({ title: 'Downloading image', icon: 'download', timeout: 2200 }); }],
+      ['newtab', 'Open image in new tab', () => createTab(d.src, { after: t })],
+      ['copy', 'Copy image link', () => copyText(d.src, 'Image link copied')]
+    ] });
+  } else {
+    actionCard({ title: hostOf(d.url), sub: d.url, actions: [
+      ['newtab', 'Open in new tab', () => { createTab(d.url, { background: true, after: t }); notify({ title: 'Opened in a new tab', icon: 'newtab', timeout: 2000 }); }],
+      ['ghost', 'Open in ghost tab', () => createTab(d.url, { ghost: true })],
+      ['copy', 'Copy link', () => copyText(d.url, 'Link copied')],
+      ['send', 'Share link', () => { pendingShare = { text: d.url }; openPanel('share'); }]
+    ] });
+  }
+}
+async function actionCard({ img, title, sub, actions }) {
+  const el = $('#actionCard');
+  el.querySelector('.ac-head').innerHTML = `${img ? `<img class="ac-img" src="${esc(img)}" alt="">` : ''}<div class="ac-text"><b>${esc(title || '')}</b><small>${esc(sub || '')}</small></div>`;
+  const list = el.querySelector('.ac-list');
+  list.innerHTML = actions.map(([ic, l], i) => `<button class="m-item" data-a="${i}"><svg><use href="#i-${ic}"/></svg>${esc(l)}</button>`).join('');
+  list.querySelectorAll('[data-a]').forEach((b) => b.onclick = async () => { haptic('tap'); await closeActionCard(); actions[b.dataset.a][2](); });
+  microTag(list);
+  await showOverlay('action');
+  el.hidden = false;
+  springIn(el.querySelector('.ac-card'), { transform: 'translateY(110%)' }, 480);
+  el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: dur(200) });
+  microPlay(list, 40, 180);
+}
+async function closeActionCard() {
+  const el = $('#actionCard');
+  if (el.hidden) return;
+  el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: dur(260), fill: 'forwards' });
+  await springOut(el.querySelector('.ac-card'), { transform: 'translateY(-10px)' }, { transform: 'translateY(110%)' }, 300);
+  el.getAnimations().forEach((a) => a.cancel());
+  el.hidden = true;
+  hideOverlay('action');
+}
+$('#actionCard').addEventListener('click', (e) => { if (e.target.id === 'actionCard') closeActionCard(); });
+
 let searchFrom = null; // where the search field grows out of (pill or new-tab search box)
 async function openSearch() {
   const tab = activeTab();
@@ -696,6 +818,7 @@ async function openSearch() {
   inp.value = tab && tab.url && tab.url !== 'about:blank' ? tab.url : '';
   inp.placeholder = tab && tab.ghost ? 'Search privately' : 'Search or type a web address';
   $('#searchClear').hidden = !inp.value;
+  renderSearchChips(tab);
   $('#suggestions').innerHTML = '';
   buildSuggestions('');
   inp.focus();
@@ -1022,6 +1145,7 @@ async function openSheet() {
     b.onclick = async () => { haptic('tap'); const fn = q[b.dataset.q][3]; await closeSheet(); fn(); };
     if (MOTION) b.animate([{ opacity: 0, transform: 'translateY(14px) scale(.9)' }, { opacity: 1, transform: 'none' }], { duration: dur(420), delay: 30 + i * 24, easing: EASE, fill: 'backwards' });
   });
+  microTag(body); microPlay(body, 35, 160);
   body.querySelectorAll('.m-item').forEach((b, i) => {
     const hs = HUES[i % HUES.length];
     b.style.setProperty('--mi-c', items[i][0] === 'ghost' ? '#8b6fd6' : tones(hs.h, hs.s).primary);
@@ -1123,17 +1247,20 @@ async function openPanel(kind, arg = null) {
   panelKind = kind; panelArg = arg;
   await showOverlay('panel');
   renderPanel();
+  microTag($('#panelBody'));
   $('#panelBody').scrollTop = 0;
-  springIn($('#panel'), { transform: 'translateX(100%)' }, 460);
+  springIn($('#panel'), { transform: 'translateX(calc(100% + 30px))' }, 520); // slides in like the Windows tray
 }
 async function closePanel() {
   if (panelKind === 'share') pendingShare = null;
   document.activeElement && document.activeElement.blur && document.activeElement.blur();
-  await springOut($('#panel'), { transform: 'translateX(-8px)' }, { transform: 'translateX(100%)' }, 300);
+  await springOut($('#panel'), { transform: 'translateX(-14px)' }, { transform: 'translateX(calc(100% + 30px))' }, 360);
   panelKind = null;
   hideOverlay('panel');
 }
 $('#panelBack').onclick = closePanel;
+// tap outside the floating tray to close it
+document.addEventListener('pointerdown', (e) => { if (overlay === 'panel' && !e.target.closest('#panel, #actionCard, .notifs, #notifs')) closePanel(); }, true);
 
 const emptyHtml = (icon, text) => `<div class="empty"><svg><use href="#i-${icon}"/></svg><div>${esc(text)}</div></div>`;
 function row({ icon, title, sub = '', onOpen, onHold, bg, fg, extra = '' }, i = 0) {
@@ -1302,7 +1429,7 @@ function renderSettings(body) {
   THEMES.forEach((t) => {
     const w = document.createElement('div');
     w.className = 'swatch-wrap';
-    const bg = t.id === 'rainbow' ? 'conic-gradient(#4285f4, #ea4335, #fbbc04, #34a853, #4285f4)' : `linear-gradient(135deg, ${hsl(t.h, t.s, 45)} 50%, ${hsl(t.h, 90, 85)} 50%)`;
+    const bg = themeSwatchBg(t);
     w.innerHTML = `<button class="swatch ${settings.theme === t.id ? 'sel' : ''}" style="background:${bg}" aria-label="${esc(t.name)}"></button><div class="swatch-label">${esc(t.name)}</div>`;
     w.querySelector('button').onclick = () => {
       settings.theme = t.id; saveSettings(); applyTheme(); render();
@@ -1311,9 +1438,9 @@ function renderSettings(body) {
     sw.appendChild(w);
   });
   look.appendChild(sw);
-  segRow(look, 'Appearance', 'mode', [['system', 'System'], ['light', 'Light'], ['dark', 'Dark']], applyMode);
+  segRow(look, 'Appearance', 'mode', [['system', 'System'], ['light', 'Light'], ['dark', 'Dark']], () => themeSwap(applyMode));
+  switchRow(look, 'oled', 'OLED black', 'Pure black in dark mode — easy on your eyes (and battery) at night', () => themeSwap(applyMode));
   segRow(look, 'Animations', 'motion', [['bouncy', 'Bouncy'], ['subtle', 'Subtle'], ['off', 'Off']], () => applyMotion(settings.motion));
-  switchRow(look, 'showClaude', 'Show Claude button', 'Pinned next to the address bar', renderBar);
 
   const ntp = section('New tab page');
   switchRow(ntp, 'ntpGreeting', 'Greeting', '', renderNtp);
@@ -1406,6 +1533,19 @@ function notify({ title, sub = '', icon = 'info', action = '', onAction = null, 
     timer.onfinish = () => n.dismiss();
   }
   return n;
+}
+
+
+/* light/dark switch: the new look spreads out in a circle from where you tapped */
+let lastPoint = [innerWidth / 2, 0];
+addEventListener('pointerdown', (e) => { lastPoint = [e.clientX, e.clientY]; }, true);
+function themeSwap(fn) {
+  const on = (typeof MOTION_SCALE !== 'undefined' ? MOTION_SCALE : MOTION) > 0;
+  if (!document.startViewTransition || !on) return fn();
+  const [x, y] = lastPoint, r = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+  const t = document.startViewTransition(() => fn());
+  t.ready.then(() => document.documentElement.animate({ clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${r}px at ${x}px ${y}px)`] },
+    { duration: 650, easing: 'cubic-bezier(.2,0,0,1)', pseudoElement: '::view-transition-new(root)' })).catch(() => {});
 }
 
 /* press feedback: things squish and spring back */
@@ -1661,3 +1801,4 @@ setInterval(() => checkUpdate(false), 4 * 3600e3);
   if (store.get('onboarded', 0) < ONBOARD_VERSION) showOnboarding();
   checkUpdate(true);
 })();
+new MutationObserver(() => microTag($('#panelBody'))).observe($('#panelBody'), { childList: true });

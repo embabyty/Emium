@@ -117,18 +117,34 @@ const HUES = [
 ];
 const THEMES = [
   { id: 'rainbow', name: 'Rainbow' },
-  { id: 'eden', name: 'Eden', h: 146, s: 55 },
-  { id: 'ocean', name: 'Ocean', h: 205, s: 85 },
-  { id: 'berry', name: 'Berry', h: 330, s: 75 },
-  { id: 'sunset', name: 'Sunset', h: 18, s: 90 },
-  { id: 'grape', name: 'Grape', h: 270, s: 65 },
-  { id: 'lemon', name: 'Lemon', h: 50, s: 95 },
-  { id: 'mint', name: 'Mint', h: 165, s: 60 }
+  { id: 'aurora', name: 'Aurora', hues: [[160, 65], [195, 80], [265, 60], [140, 55]] },
+  { id: 'candy', name: 'Candy', hues: [[330, 80], [280, 65], [350, 85], [300, 60]] },
+  { id: 'sunrise', name: 'Sunrise', hues: [[18, 90], [40, 95], [350, 80], [28, 90]] },
+  { id: 'eden', name: 'Eden', h: 146, s: 55 }, { id: 'ocean', name: 'Ocean', h: 205, s: 85 },
+  { id: 'berry', name: 'Berry', h: 330, s: 75 }, { id: 'sunset', name: 'Sunset', h: 18, s: 90 },
+  { id: 'grape', name: 'Grape', h: 270, s: 65 }, { id: 'lemon', name: 'Lemon', h: 50, s: 95 },
+  { id: 'mint', name: 'Mint', h: 165, s: 60 }, { id: 'cherry', name: 'Cherry', h: 355, s: 80 },
+  { id: 'peach', name: 'Peach', h: 28, s: 90 }, { id: 'forest', name: 'Forest', h: 128, s: 45 },
+  { id: 'teal', name: 'Teal', h: 182, s: 70 }, { id: 'indigo', name: 'Indigo', h: 232, s: 65 },
+  { id: 'lavender', name: 'Lavender', h: 258, s: 50 }, { id: 'rose', name: 'Rose', h: 342, s: 55 },
+  { id: 'graphite', name: 'Graphite', h: 220, s: 8 }
 ];
+// swatch look for a theme (used by settings + onboarding)
+const themeSwatchBg = (t) => t.id === 'rainbow' ? 'conic-gradient(#4285f4, #ea4335, #fbbc04, #34a853, #4285f4)'
+  : t.hues ? `conic-gradient(${t.hues.map(([h, s]) => hsl(h, s, 55)).join(', ')}, ${hsl(t.hues[0][0], t.hues[0][1], 55)})`
+  : `linear-gradient(135deg, ${hsl(t.h, t.s, 45)} 50%, ${hsl(t.h, 90, 85)} 50%)`;
 
 let isDark = false;
 const hsl = (h, s, l) => `hsl(${h} ${s}% ${l}%)`;
-function tones(h, s) {
+
+// OLED: true-black surfaces for night time (dark mode only)
+function oledize(t, h) {
+  if (!isDark || !settings.oled) return t;
+  return Object.assign(t, { surface: '#000', c: hsl(h, 12, 5.5), ch: hsl(h, 10, 8.5), chh: hsl(h, 9, 12), secondaryContainer: hsl(h, 22, 15), container: hsl(h, 45, 20) },
+    t.dimL ? { dimL: [h, 0, 0] } : { surfaceDim: '#000' });
+}
+function tones(h, s) { return oledize(baseTones(h, s), h); }
+function baseTones(h, s) {
   const yellowish = h >= 35 && h <= 75;
   if (!isDark) {
     return {
@@ -191,6 +207,8 @@ function applyTheme(h, s) {
 }
 function themeHue(tab) {
   if (settings.theme === 'rainbow') return tab ? HUES[tab.hue] : HUES[0];
+  const mt = THEMES.find((t) => t.id === settings.theme);
+  if (mt && mt.hues) { const [h, s] = mt.hues[(tab ? tab.hue : 0) % mt.hues.length]; return { h, s }; }
   return THEMES.find((t) => t.id === settings.theme) || THEMES[1];
 }
 const THEME_VARS = ['--primary', '--on-primary', '--primary-container', '--on-primary-container', '--secondary-container', '--tertiary', '--tertiary-container',
@@ -433,29 +451,94 @@ function buildTabEl(tab, idx) {
     if (!e.dataTransfer.types.includes('text/bloom-tab')) return;
     e.preventDefault();
     const r = el.getBoundingClientRect();
-    const left = e.clientX < r.left + r.width / 2;
-    el.classList.toggle('drag-over-left', left);
-    el.classList.toggle('drag-over-right', !left);
+    const x = (e.clientX - r.left) / r.width;
+    const mid = x > 0.3 && x < 0.7; // middle of a tab = pair up, edges = move
+    el.classList.toggle('drag-pair', mid);
+    el.classList.toggle('drag-over-left', !mid && x <= 0.3);
+    el.classList.toggle('drag-over-right', !mid && x >= 0.7);
   });
-  el.addEventListener('dragleave', () => el.classList.remove('drag-over-left', 'drag-over-right'));
+  el.addEventListener('dragleave', () => el.classList.remove('drag-over-left', 'drag-over-right', 'drag-pair'));
   el.addEventListener('drop', (e) => {
     e.preventDefault();
+    const pair = el.classList.contains('drag-pair');
     const left = el.classList.contains('drag-over-left');
-    el.classList.remove('drag-over-left', 'drag-over-right');
+    el.classList.remove('drag-over-left', 'drag-over-right', 'drag-pair');
     const moving = tabs.find((t) => t.id === Number(e.dataTransfer.getData('text/bloom-tab')));
     if (!moving || moving === tab) return;
-    tabs.splice(tabs.indexOf(moving), 1);
-    tabs.splice(tabs.indexOf(tab) + (left ? 0 : 1), 0, moving);
-    const strip = $('#tabs');
-    tabs.forEach((t) => strip.appendChild(t.el));
-    moving.el.animate([{ transform: 'scale(.85)' }, { transform: 'none' }], { duration: dur(500), easing: EASE_SPRING });
-    saveSession();
+    if (pair) return pairTabs(tab, moving);
+    if (moving.pair && tabs.find((t) => t.id === moving.pair) !== tab) unpairTab(moving, true);
+    moveTab(moving, tabs.indexOf(tab) + (left ? 0 : 1));
   });
 
   tab.el = el;
   const strip = $('#tabs');
   strip.insertBefore(el, strip.children[idx] || null);
   paintTab(tab);
+}
+
+/* ---------- moving tabs: every tab glides to its new spot (FLIP + spring) ---------- */
+function flipTabs(change) {
+  const before = new Map(tabs.map((t) => [t, t.el && t.el.getBoundingClientRect().left]));
+  change();
+  const strip = $('#tabs');
+  tabs.forEach((t) => t.el && strip.appendChild(t.el));
+  tabs.forEach((t) => {
+    if (!t.el || before.get(t) == null) return;
+    const dx = before.get(t) - t.el.getBoundingClientRect().left;
+    if (Math.abs(dx) > 1 && MOTION_SCALE) t.el.animate([{ transform: `translateX(${dx}px)` }, { transform: 'none' }], { duration: dur(520), easing: EASE_SPRING });
+  });
+  paintPairs();
+  saveSession();
+}
+function moveTab(moving, to) {
+  flipTabs(() => {
+    const from = tabs.indexOf(moving);
+    tabs.splice(from, 1);
+    tabs.splice(to > from ? to - 1 : to, 0, moving);
+    const mate = moving.pair && tabs.find((t) => t.id === moving.pair);
+    if (mate) { tabs.splice(tabs.indexOf(mate), 1); tabs.splice(tabs.indexOf(moving) + 1, 0, mate); } // pairs travel together
+  });
+  if (MOTION_SCALE) moving.el.animate([{ transform: 'scale(.88) translateY(-3px)' }, { transform: 'none' }], { duration: dur(520), easing: EASE_SPRING, composite: 'add' });
+}
+
+/* ---------- Tab Pairs: drop a tab onto another and they share the screen half and half ---------- */
+function pairTabs(a, b) {
+  if (a.ghost !== b.ghost) return toast('Ghost tabs can only pair with ghost tabs');
+  if (!a.url || !b.url) return toast('Open a page in both tabs to pair them');
+  [a, b].forEach((t) => { if (t.pair) unpairTab(t, true); });
+  a.pair = b.id; b.pair = a.id;
+  flipTabs(() => { tabs.splice(tabs.indexOf(b), 1); tabs.splice(tabs.indexOf(a) + 1, 0, b); });
+  if (MOTION_SCALE) [a, b].forEach((t, i) => t.el.animate([{ transform: `translateX(${i ? -14 : 14}px) scale(.92)` }, { transform: 'none' }], { duration: dur(600), easing: EASE_SPRING, composite: 'add' }));
+  activate(b.id);
+  toast('Tabs paired — drag one away to split them', 'Unpair', () => unpairTab(a));
+}
+function unpairTab(t, quiet) {
+  const mate = tabs.find((x) => x.id === t.pair);
+  t.pair = null; if (mate) mate.pair = null;
+  paintPairs();
+  activate(activeId);
+  if (!quiet) toast('Tabs unpaired');
+}
+function paintPairs() {
+  tabs.forEach((t, i) => {
+    if (!t.el) return;
+    const mate = t.pair && tabs.find((x) => x.id === t.pair);
+    if (t.pair && !mate) t.pair = null;
+    t.el.classList.toggle('paired-l', !!mate && tabs[i + 1] === mate);
+    t.el.classList.toggle('paired-r', !!mate && tabs[i - 1] === mate);
+  });
+}
+function layoutViews(tab) {
+  const mate = tab && tab.pair && tabs.find((x) => x.id === tab.pair);
+  const views = $('#views');
+  views.classList.toggle('split', !!mate);
+  tabs.forEach((t) => { if (t.wv) t.wv.classList.remove('half-l', 'half-r', 'mate'); });
+  if (!mate) return;
+  const [l, r] = tabs.indexOf(tab) < tabs.indexOf(mate) ? [tab, mate] : [mate, tab];
+  if (l.wv) l.wv.classList.add('half-l');
+  if (r.wv) r.wv.classList.add('half-r');
+  if (mate.wv) { mate.wv.classList.remove('bg'); mate.wv.classList.add('mate'); }
+  if (!mate.wv && mate.pending) { const u = mate.pending; mate.pending = null; loadIn(mate, u); }
 }
 
 function paintTab(tab) {
@@ -549,6 +632,7 @@ function activate(id) {
       }
     }
   });
+  layoutViews(tab);
   if (prev !== tab && MOTION_SCALE) { const bb = $('.brand-blob'); bb.classList.remove('pop'); void bb.getBBox(); bb.classList.add('pop'); }
   if (prev !== tab && tab.el.isConnected) tab.el.animate([{ transform: 'scale(.94)' }, { transform: 'none' }], { duration: dur(520), easing: EASE_SPRING });
   refreshTheme();
@@ -564,8 +648,10 @@ function closeTab(id) {
   const tab = tabs[i];
   if (tab.url && !tab.ghost) closedStack.push({ url: tab.url, index: i });
   if (closedStack.length > 25) closedStack.shift();
+  if (tab.pair) { const m = tabs.find((x) => x.id === tab.pair); if (m) m.pair = null; tab.pair = null; }
   tabs.splice(i, 1);
   collapseTab(tab.el);
+  setTimeout(paintPairs, 0);
   if (tab.wv) tab.wv.remove();
   if (tab.ghost && !tabs.some((t) => t.ghost)) {
     if (api.wipeGhost) api.wipeGhost();
@@ -609,6 +695,7 @@ function loadIn(tab, url) {
     wv.setAttribute('allowpopups', '');
     wv.src = url;
     wireWebview(tab, wv);
+    wv.addEventListener('focus', () => { if (activeId !== tab.id && activeTab() && activeTab().pair === tab.id) activate(tab.id); }); // click into the other half of a pair
     tab.wv = wv;
     if (tab.id !== activeId) wv.classList.add('bg');
     $('#views').appendChild(wv);
@@ -775,6 +862,18 @@ let suggItems = [];
 let suggSel = -1;
 let suggToken = 0;
 
+// paste and go: whatever's on your clipboard is offered as soon as you click the address bar
+urlInput.addEventListener('focus', () => {
+  if (api.clipRead) api.clipRead().then((t) => {
+    t = (t || '').trim();
+    const tab = activeTab();
+    if (!t || t.length > 2000 || /\n/.test(t) || document.activeElement !== urlInput || (tab && t === tab.url)) return;
+    if (urlInput.value && urlInput.value !== (tab && tab.url)) return; // already typing
+    suggItems = [{ kind: 'clip', main: t, sub: 'Paste and go', go: resolveInput(t) }];
+    suggSel = -1;
+    paintSuggestions();
+  });
+});
 urlInput.addEventListener('focus', () => {
   $('#omnibox').classList.add('focused');
   const tab = activeTab();
@@ -844,6 +943,7 @@ function paintSuggestions() {
     const icon = s.kind === 'search' ? '<svg><use href="#i-search"/></svg>'
       : s.kind === 'bookmark' ? '<svg style="color:#f4b400"><use href="#i-star"/></svg>'
       : s.kind === 'history' ? '<svg><use href="#i-history"/></svg>'
+      : s.kind === 'clip' ? '<svg><use href="#i-copy"/></svg>'
       : `<img src="${esc(faviconFor(s.go))}" alt="">`;
     el.innerHTML = `${icon}<span class="s-main">${esc(s.main)}</span>${s.sub ? `<span class="s-sub">— ${esc(s.sub)}</span>` : ''}`;
     el.addEventListener('mousedown', (e) => { e.preventDefault(); navigate(s.go); });
@@ -1288,9 +1388,7 @@ function renderSettings(body) {
   THEMES.forEach((t) => {
     const w = document.createElement('div');
     w.className = 'swatch-wrap';
-    const bg = t.id === 'rainbow'
-      ? 'conic-gradient(#4285f4, #ea4335, #fbbc04, #34a853, #4285f4)'
-      : `linear-gradient(135deg, ${hsl(t.h, t.s, 45)} 50%, ${hsl(t.h, 90, 85)} 50%)`;
+    const bg = themeSwatchBg(t);
     w.innerHTML = `<button class="swatch ${settings.theme === t.id ? 'sel' : ''}" style="background:${bg}" title="${esc(t.name)}"></button><div class="swatch-label">${esc(t.name)}</div>`;
     w.querySelector('button').onclick = () => {
       settings.theme = t.id; saveSettings(); refreshTheme();
@@ -1299,7 +1397,8 @@ function renderSettings(body) {
     sw.appendChild(w);
   });
   look.appendChild(sw);
-  segRow(look, 'Appearance', 'mode', [['system', 'System'], ['light', 'Light'], ['dark', 'Dark']], () => applyMode());
+  segRow(look, 'Appearance', 'mode', [['system', 'System'], ['light', 'Light'], ['dark', 'Dark']], () => themeSwap(applyMode));
+  switchRow(look, 'oled', 'OLED black', 'Pure black in dark mode — easy on your eyes (and battery) at night', () => themeSwap(applyMode));
   segRow(look, 'Animations', 'motion', [['bouncy', 'Bouncy'], ['subtle', 'Subtle'], ['off', 'Off']], (v) => applyMotion(v));
   switchRow(look, 'compact', 'Compact mode', 'Slimmer tabs and toolbar', applyLook);
   switchRow(look, 'showClaude', 'Show Claude button', 'Pinned in the toolbar', applyLook);
@@ -1600,6 +1699,7 @@ function openMenu() {
     if (MOTION_SCALE) c.animate([{ opacity: 0, transform: 'translateY(-10px) scale(.96)' }, { opacity: 1, transform: 'none' }],
       { duration: dur(380), delay: 20 + i * 14, easing: EASE_SPRING, fill: 'backwards' });
   });
+  microTag(m); microPlay(m, 30, 140);
   const r = $('#menuBtn').getBoundingClientRect();
   m.style.top = r.bottom + 8 + 'px';
   m.style.right = window.innerWidth - r.right + 'px';
@@ -1800,6 +1900,31 @@ async function applyMode() {
   renderShortcuts();
 }
 api.onThemeChanged(() => { if (settings.mode === 'system') applyMode(); });
+
+
+/* light/dark switch: the new look spreads out in a circle from where you tapped */
+let lastPoint = [innerWidth / 2, 0];
+addEventListener('pointerdown', (e) => { lastPoint = [e.clientX, e.clientY]; }, true);
+function themeSwap(fn) {
+  const on = (typeof MOTION_SCALE !== 'undefined' ? MOTION_SCALE : MOTION) > 0;
+  if (!document.startViewTransition || !on) return fn();
+  const [x, y] = lastPoint, r = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+  const t = document.startViewTransition(() => fn());
+  t.ready.then(() => document.documentElement.animate({ clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${r}px at ${x}px ${y}px)`] },
+    { duration: 650, easing: 'cubic-bezier(.2,0,0,1)', pseudoElement: '::view-transition-new(root)' })).catch(() => {});
+}
+
+/* copy the address in one click (button in the address bar + Ctrl+Shift+C) */
+function copyAddress() {
+  const t = activeTab();
+  if (!t || !t.url) return;
+  api.clipWrite(t.url);
+  const b = $('#copyBtn');
+  b.classList.add('done'); clearTimeout(b._t); b._t = setTimeout(() => b.classList.remove('done'), 1400);
+  toast('Link copied');
+}
+$('#copyBtn').onclick = copyAddress;
+addEventListener('keydown', (e) => { if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'c') { e.preventDefault(); copyAddress(); } });
 
 /* press feedback: things squish slightly and spring back (no ripples) */
 document.addEventListener('pointerdown', (e) => {
@@ -2073,3 +2198,4 @@ BinkxUpdate.init({
 if (api.onGhState) api.onGhState((d) => BinkxUpdate.state(d));
 if (api.onGhShow) api.onGhShow((i) => BinkxUpdate.show(i));
 if (api.onGhFound) api.onGhFound((i) => notify({ title: `Binkx ${i.version} is here`, sub: 'Update in one click — your tabs stay put', icon: 'download', action: 'Update', onAction: () => BinkxUpdate.show(i), timeout: 15000 }));
+new MutationObserver(() => microTag($('#trayBody'))).observe($('#trayBody'), { childList: true, subtree: true });

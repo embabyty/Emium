@@ -399,6 +399,8 @@ async function ghLatest() {
     return { version, current: VERSION, newer: newerThan(version, VERSION), exe: exe && exe.browser_download_url, page: j.html_url, notes: j.body || '' };
   } catch (e) { return { offline: true }; }
 }
+ipcMain.handle('clip:read', () => clipboard.readText());
+ipcMain.handle('clip:write', (_e, t) => { clipboard.writeText(String(t || '')); return true; });
 ipcMain.handle('gh:check', () => ghLatest());
 ipcMain.handle('gh:install', async (_e, url) => {
   try {

@@ -33,6 +33,8 @@ contextBridge.exposeInMainWorld('bloom', {
   onThemeChanged: on('theme:changed'),
   onUpdateFound: on('update:found'),
   onPopupBlocked: on('popup:blocked'),
+  clipRead: () => ipcRenderer.invoke('clip:read'),
+  clipWrite: (t) => ipcRenderer.invoke('clip:write', t),
   ghCheck: () => ipcRenderer.invoke('gh:check'),
   ghInstall: (url) => ipcRenderer.invoke('gh:install', url),
   onGhState: on('gh:state'),

@@ -7,6 +7,7 @@
   <title>Binkx Browse</title>
   <link rel="stylesheet" href="style.css" />
 <link rel="stylesheet" href="updates.css">
+<link rel="stylesheet" href="micro.css">
 </head>
 <body>
 <script src="boot.js"></script>
@@ -41,6 +42,7 @@
       <div id="siteChip" class="site-chip" title="Site info"><svg><use href="#i-search"/></svg><span></span></div>
       <input id="urlInput" type="text" spellcheck="false" autocomplete="off" placeholder="Search Google or type a web address" />
       <button id="zoomChip" class="zoom-chip" title="Reset zoom" hidden>100%</button>
+      <button id="copyBtn" class="icon-btn small" title="Copy link (Ctrl+Shift+C)"><svg class="ic-copy"><use href="#i-copy"/></svg><svg class="ic-ok"><use href="#i-check"/></svg></button>
       <button id="starBtn" class="icon-btn small" title="Bookmark this tab (Ctrl+D)"><svg><use href="#i-star-outline"/></svg></button>
       <div id="suggestions" hidden></div>
     </div>
@@ -196,6 +198,7 @@
 <script src="share.js"></script>
 <script src="reconcile.js"></script>
 <script src="updates.js"></script>
+<script src="micro.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

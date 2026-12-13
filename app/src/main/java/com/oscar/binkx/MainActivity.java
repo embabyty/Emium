@@ -129,7 +129,8 @@ public class MainActivity extends Activity {
     private volatile boolean adblock = false;
     private boolean desktopMode = false;
     private boolean pageDark = false;
-    private String pendingUpdateUrl = null;   // pages follow Binkx dark mode
+    private String pendingUpdateUrl = null;
+    private final java.util.Map<Integer, PageDownloads> pageDownloads = new HashMap<>();   // pages follow Binkx dark mode
     private int textZoom = 100;         // page text size (%), ignores the system font scale
     private String mobileUA, desktopUA;
 
@@ -523,6 +524,58 @@ public class MainActivity extends Activity {
                 main.post(() -> send("update", out));
             }).start();
         }
+        /** native page card motion for tab open / close / swipe (the page isn't part of the UI WebView) */
+        @JavascriptInterface public void animatePage(String kind) {
+            main.post(() -> {
+                View v = pageHost;
+                v.animate().cancel();
+                switch (kind) {
+                    case "open":
+                        v.setPivotX(v.getWidth() / 2f); v.setPivotY(v.getHeight());
+                        v.setScaleX(.9f); v.setScaleY(.9f); v.setAlpha(0f); v.setTranslationY(48 * density); v.setTranslationX(0);
+                        v.animate().scaleX(1).scaleY(1).alpha(1).translationY(0).setDuration(460)
+                                .setInterpolator(new android.view.animation.OvershootInterpolator(1.05f)).start();
+                        break;
+                    case "close":
+                        v.setPivotX(v.getWidth() / 2f); v.setPivotY(v.getHeight());
+                        v.animate().scaleX(.86f).scaleY(.86f).alpha(0f).translationY(70 * density).setDuration(210)
+                                .setInterpolator(new android.view.animation.AccelerateInterpolator(1.4f)).start();
+                        v.postDelayed(() -> { if (v.getAlpha() < .05f) { v.setAlpha(1); v.setScaleX(1); v.setScaleY(1); v.setTranslationY(0); } }, 900);
+                        break;
+                    case "left": case "right":
+                        float dir = kind.equals("left") ? -1 : 1;
+                        v.setTranslationX(dir * 70 * density); v.setAlpha(.4f); v.setScaleX(.96f); v.setScaleY(.96f);
+                        v.animate().translationX(0).alpha(1).scaleX(1).scaleY(1).setDuration(380)
+                                .setInterpolator(new android.view.animation.DecelerateInterpolator(2f)).start();
+                        break;
+                    default:
+                        v.setAlpha(1); v.setScaleX(1); v.setScaleY(1); v.setTranslationX(0); v.setTranslationY(0);
+                }
+            });
+        }
+        @JavascriptInterface public void downloadImage(int id, String src) {
+            main.post(() -> {
+                PageDownloads pd = pageDownloads.get(id);
+                if (pd == null) return;
+                String mime = java.net.URLConnection.guessContentTypeFromName(src.split("[?#]")[0]);
+                if (src.startsWith("data:")) mime = src.substring(5, Math.max(5, src.indexOf(';')));
+                pd.onDownloadStart(src, null, null, mime == null || mime.isEmpty() ? "image/jpeg" : mime, 0);
+            });
+        }
+        @JavascriptInterface public String getClipboard() {
+            try {
+                android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                if (cm == null || !cm.hasPrimaryClip() || cm.getPrimaryClip().getItemCount() == 0) return "";
+                CharSequence t = cm.getPrimaryClip().getItemAt(0).coerceToText(MainActivity.this);
+                return t == null ? "" : t.toString();
+            } catch (Exception e) { return ""; }
+        }
+        @JavascriptInterface public void setClipboard(String text) {
+            main.post(() -> {
+                android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("Binkx", text));
+            });
+        }
         @JavascriptInterface public void installUpdate(String url) { main.post(() -> downloadUpdate(url)); }
         @JavascriptInterface public String version() {
             try {
@@ -567,6 +620,7 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void closeTab(int id) {
             main.post(() -> {
                 WebView w = tabs.remove(id);
+                pageDownloads.remove(id);
                 ghostTabs.remove(id);
                 if (w != null) { pageHost.removeView(w); w.destroy(); }
                 if (shownTab == id) shownTab = -1;
@@ -754,7 +808,27 @@ public class MainActivity extends Activity {
 
         w.setWebViewClient(new PageClient(id));
         w.setWebChromeClient(new PageChrome(id));
-        w.setDownloadListener(new PageDownloads(w));
+        PageDownloads pd = new PageDownloads(w);
+        w.setDownloadListener(pd);
+        pageDownloads.put(id, pd);
+        // long-press an image or link: Binkx shows its own menu (download image, open in new tab, copy link…)
+        w.setOnLongClickListener(v -> {
+            WebView.HitTestResult r = w.getHitTestResult();
+            String ex = r.getExtra();
+            if (ex == null || ex.isEmpty()) return false;
+            int t = r.getType();
+            if (t == WebView.HitTestResult.IMAGE_TYPE || t == WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE) {
+                w.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+                send("hold", obj("id", id, "kind", "image", "src", ex));
+                return true;
+            }
+            if (t == WebView.HitTestResult.SRC_ANCHOR_TYPE) {
+                w.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+                send("hold", obj("id", id, "kind", "link", "url", ex));
+                return true;
+            }
+            return false; // text etc. keeps Android's normal select / copy / paste
+        });
         w.addJavascriptInterface(new BlobBridge(), "BinkxBlob");
         // tell the UI which way the page scrolls, so the bar can tuck away (throttled)
         final long[] lastSent = {0};

@@ -6,12 +6,14 @@
   <title>Binkx</title>
   <link rel="stylesheet" href="style.css" />
 <link rel="stylesheet" href="updates.css">
+<link rel="stylesheet" href="micro.css">
 </head>
 <body>
 <div id="app">
 
   <!-- new tab page -->
   <section id="ntp" class="screen">
+    <div class="ntp-bg"><i></i><i></i><i></i></div>
     <div class="ntp-glow"><i></i><i></i><i></i></div>
     <div class="ntp-inner">
       <h1 id="wordmark" class="wordmark" aria-label="Binkx"></h1>
@@ -91,6 +93,7 @@
   <!-- search -->
   <section id="search" class="overlay" hidden>
     <div id="suggestions" class="suggestions"></div>
+    <div id="searchChips" class="search-chips"></div>
     <div class="search-top">
       <button id="searchBack" class="icon-btn" aria-label="Close search"><svg><use href="#i-close"/></svg></button>
       <div class="search-field">
@@ -122,11 +125,16 @@
     <div id="sheetBody"></div>
   </section>
 
+  <!-- long-press menu for images / links on web pages -->
+  <section id="actionCard" hidden>
+    <div class="ac-card"><div class="grabber"></div><div class="ac-head"></div><div class="ac-list"></div></div>
+  </section>
+
   <!-- full-screen panels: bookmarks / history / downloads / settings -->
   <section id="panel" class="overlay" hidden>
     <header class="panel-head">
-      <button id="panelBack" class="icon-btn" aria-label="Back"><svg><use href="#i-back"/></svg></button>
       <h2 id="panelTitle"></h2>
+      <button id="panelBack" class="icon-btn" aria-label="Close"><svg><use href="#i-close"/></svg></button>
     </header>
     <div id="panelBody"></div>
   </section>
@@ -193,6 +201,7 @@
 <script src="share.js"></script>
 <script src="reconcile.js"></script>
 <script src="updates.js"></script>
+<script src="micro.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
