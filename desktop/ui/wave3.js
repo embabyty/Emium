@@ -250,13 +250,10 @@ function applyHoliday(pref) {
 /* ---------------- Binkx Link radar ---------------- */
 function linkRadarHtml(devices, self) {
   const n = devices.length;
-  const dots = devices.slice(0, 6).map((d, i) => {
-    const a = (i / Math.max(1, Math.min(n, 6))) * 360 - 90;
-    return `<span class="lr-dev" style="--a:${a}deg;--d:${i * 0.15}s"><svg><use href="#i-${d.platform === 'android' ? 'phone' : 'laptop'}"/></svg></span>`;
-  }).join('');
-  return `<div class="link-radar"><i class="lr-ring"></i><i class="lr-ring r2"></i><i class="lr-ring r3"></i>
-    <span class="lr-me"><svg><use href="#i-${self === 'android' ? 'phone' : 'laptop'}"/></svg></span>${dots}
-    <div class="lr-cap"><b>Binkx Link</b><small>${n ? `${n} device${n === 1 ? '' : 's'} linked` : 'Looking for your devices…'}</small></div></div>`;
+  const chips = devices.slice(0, 4).map((d) => `<i><svg><use href="#i-${d.platform === 'android' ? 'phone' : 'laptop'}"/></svg></i>`).join('');
+  return `<div class="link-hero"><span class="lh-me"><svg><use href="#i-${self === 'android' ? 'phone' : 'laptop'}"/></svg></span>
+    <div class="lh-text"><b>Binkx Link</b><small>${n ? `${n} device${n === 1 ? '' : 's'} linked · encrypted` : 'Looking for your devices…'}</small></div>
+    <span class="lh-devs">${chips}${n ? '<em></em>' : ''}</span></div>`;
 }
 
 /* ---------------- copyright & legal ---------------- */
@@ -264,7 +261,7 @@ function legalCard(body, extra = '') {
   const c = document.createElement('div');
   c.className = 'set-card legal';
   c.innerHTML = `<h3>${t('Copyright & legal')}</h3>
-    <p><b>Binkx Browse · Beta 1</b> © ${new Date().getFullYear()} OWKR. All rights reserved.</p>
+    <p><b>Binkx Browse · Public Beta 1</b> © ${new Date().getFullYear()} OWKR. All rights reserved.</p>
     <p>Binkx runs on the open-source Chromium engine (BSD licence)${extra}. The Google Sans Flex font is used under the SIL Open Font License 1.1.</p>
     <p>Site icons are loaded from Google’s favicon service. ChatNeo, ChatGPT, Gemini, Claude, Grok, Perplexity, Muse and all other names and logos belong to their owners — Binkx just links to them and isn’t made or endorsed by them.</p>
     <p>Binkx Link messages are encrypted on your device before they’re sent. Binkx doesn’t sell or share your browsing.</p>
@@ -416,22 +413,30 @@ const ltRow = (t) => {
   return `<div class="lt ${t.state}"><span class="lt-ico lt-kind" title="${k.label}">${k.emoji}<i class="lt-dir"><svg><use href="#i-${t.dir === 'in' ? 'download' : t.state === 'done' ? 'check' : 'send'}"/></svg></i></span>
     <div class="lt-text"><b>${String(t.name).replace(/</g, '&lt;')}</b><small>${k.label} · ${fmtSize(t.size || 0)} · ${label}${t.at ? ` · ${new Date(t.at).toLocaleDateString()}` : ''}</small><i class="lt-bar"><i style="width:${t.state === 'done' ? 100 : p}%"></i></i></div></div>`;
 };
-function transfersHtml() {
-  const live = [...linkTransfers.values()].filter((t) => !(t.dir === 'out' && t.state === 'done')).slice(-5).reverse();
-  return `<div class="link-transfers">${live.map(ltRow).join('')}
-    ${linkSent.length ? `<details class="link-sent"><summary><span class="ls-ico"><svg><use href="#i-folder"/></svg></span><b>Sent</b><small>${linkSent.length} file${linkSent.length === 1 ? '' : 's'}</small><svg class="ls-chev"><use href="#i-down"/></svg></summary>
-      <div class="ls-list">${linkSent.slice(0, 30).map(ltRow).join('')}</div></details>` : ''}</div>`;
+// files stay on the main Link page for 5 minutes, then slide into the File archive
+const LINK_FRESH = 5 * 60 * 1000;
+const linkFresh = (at) => Date.now() - (at || 0) < LINK_FRESH;
+function linkNextExpiry(ats) { const n = ats.filter(linkFresh).map((a) => a + LINK_FRESH - Date.now()); return n.length ? Math.max(1000, Math.min(...n) + 500) : 0; }
+function transfersHtml(arc = { html: '', count: 0 }) {
+  const live = [...linkTransfers.values()].filter((t) => t.state !== 'done').slice(-5).reverse();
+  const recent = linkSent.filter((t) => linkFresh(t.at));
+  const old = linkSent.filter((t) => !linkFresh(t.at));
+  const count = old.length + (arc.count || 0);
+  return `<div class="link-transfers">${live.map(ltRow).join('')}${recent.map(ltRow).join('')}
+    ${count ? `<details class="link-sent"><summary><span class="ls-ico"><svg><use href="#i-folder"/></svg></span><span class="ls-t"><b>File archive</b><small>${count} item${count === 1 ? '' : 's'}</small></span><svg class="ls-chev"><use href="#i-down"/></svg></summary>
+      <div class="ls-list">${arc.html || ''}${old.slice(0, 30).map(ltRow).join('')}</div></details>` : ''}</div>`;
 }
+setInterval(() => { if (linkSent.some((t) => linkFresh(t.at) && Date.now() - t.at > LINK_FRESH - 31000)) document.querySelectorAll('.link-transfers').forEach((el) => { el.outerHTML = transfersHtml(window.linkArchiveExtra ? window.linkArchiveExtra() : undefined); }); }, 30000);
 // small files sent through the relay also land in the Sent folder
 function linkNoteSent(name, size, peer) { linkTransfer({ tid: 'r' + Date.now(), dir: 'out', name, size, done: size, state: 'done', peer }, () => {}); }
 function linkTransfer(t, notifyFn) {
   const prev = linkTransfers.get(t.tid);
   linkTransfers.set(t.tid, { ...t });
-  if (t.dir === 'out' && t.state === 'done' && !(prev && prev.state === 'done')) {
+  if (t.state === 'done' && !(prev && prev.state === 'done')) {
     linkSent.unshift({ ...t, at: Date.now() }); linkSent = linkSent.slice(0, 30);
     try { localStorage.setItem('binkx:link-sent', JSON.stringify(linkSent)); } catch (e) {}
   }
-  document.querySelectorAll('.link-transfers').forEach((el) => { el.outerHTML = transfersHtml(); });
+  document.querySelectorAll('.link-transfers').forEach((el) => { el.outerHTML = transfersHtml(window.linkArchiveExtra ? window.linkArchiveExtra() : undefined); });
   if (prev && prev.state === t.state) return;
   if (t.state === 'done') notifyFn({ title: t.dir === 'in' ? `${t.name} arrived` : `${t.name} sent`, sub: t.dir === 'in' ? 'Saved to your Downloads' : `Delivered to ${t.peer}`, icon: 'check' });
   else if (t.state === 'failed') notifyFn({ title: `${t.name} didn’t send`, sub: t.error || 'Check both devices are online and try again', icon: 'warn' });

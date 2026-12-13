@@ -232,7 +232,7 @@ const ghostTabs = () => tabs.filter((t) => t.ghost);
 const GHOST_OK = (() => { try { return N.ghostIsolated ? !!N.ghostIsolated() : true; } catch { return true; } })();
 
 function makeTab(id, url, extra = {}) {
-  return Object.assign({ id, url: null, pending: url || null, title: url ? hostOf(url) : 'New tab', hue: hueCursor++ % HUES.length, thumb: null,
+  return Object.assign({ id, url: null, pending: url || null, title: url ? hostOf(url) : 'New tab', hue: hueCursor++ % HUES.length, thumb: (url && typeof thumbCache !== 'undefined' && thumbCache[url]) || null,
     canBack: false, canFwd: false, loading: false, progress: 0, error: null, opener: null, created: false, fromNtp: false, ghost: false }, extra);
 }
 function createTab(url = null, { background = false, after = null, ghost = false } = {}) {
@@ -386,7 +386,7 @@ window.fromNative = (ev, d) => {
       break;
     }
     case 'closed': closeTab(d.id); break;
-    case 'thumb': if (tab) { tab.thumb = d.data; if (thumbWaiter && thumbWaiter.id === tab.id) thumbWaiter.done(); if (overlay === 'switcher') updateCardThumb(tab); } break;
+    case 'thumb': if (tab) { tab.thumb = d.data; thumbSave(tab.url, d.data); if (thumbWaiter && thumbWaiter.id === tab.id) thumbWaiter.done(); if (overlay === 'switcher') updateCardThumb(tab); } break;
     case 'suggest': onSuggest(d); break;
     case 'dl': onDownload(d); break;
     case 'open': { const target = resolveInput(d.url); if (target) createTab(target); break; }
@@ -937,6 +937,14 @@ function paintSuggestions(items) {
    ========================================================= */
 let switcherGhost = false;
 let thumbWaiter = null;
+// low-res page previews are kept between launches so restored tabs still show their page
+let thumbCache = {}; try { thumbCache = JSON.parse(localStorage.getItem('binkx:thumbs') || '{}'); } catch (e) {}
+function thumbSave(url, data) {
+  if (!url || !data) return;
+  delete thumbCache[url]; thumbCache[url] = data;
+  const keys = Object.keys(thumbCache); while (keys.length > 24) delete thumbCache[keys.shift()];
+  try { localStorage.setItem('binkx:thumbs', JSON.stringify(thumbCache)); } catch (e) { thumbCache = {}; }
+}
 function waitForThumb(tab, ms = 260) {
   return new Promise((res) => {
     if (!tab || !tab.url) return res();
@@ -976,6 +984,7 @@ function zoomBetween(from, to, radiusFrom, radiusTo, d) {
   ], { duration: dur(d), easing: EASE, fill: 'forwards' });
 }
 async function openSwitcher() {
+  $('#swGrid').classList.remove('settled');
   const tab = activeTab();
   switcherGhost = !!(tab && tab.ghost);
   await waitForThumb(tab);
@@ -1073,12 +1082,15 @@ function renderSwitcher() {
     c.style.setProperty('--tab-c', tt.primary); c.style.setProperty('--tab-container', tt.container); c.style.setProperty('--tab-on', tt.onContainer);
     c.style.animation = 'none';
     // v1.9.2: the page preview fills the card; a floating label (site icon + title) sits at the bottom, close button top-right
-    const icon = t.ghost ? '<svg class="c-ico"><use href="#i-ghost"/></svg>' : t.url ? `<img class="c-ico" src="${esc(faviconFor(t.url))}" alt="">` : `<svg class="c-ico flower" viewBox="0 0 100 100"><path d="${FLOWER}"/></svg>`;
-    c.innerHTML = `<div class="card-body">${t.url && t.thumb ? `<img class="c-shot" src="${t.thumb}" alt="">`
+    const icon = t.ghost ? '<svg class="c-ico"><use href="#i-ghost"/></svg>' : (t.url || t.pending) ? `<img class="c-ico" src="${esc(faviconFor(t.url || t.pending))}" alt="">` : `<svg class="c-ico flower" viewBox="0 0 100 100"><path d="${FLOWER}"/></svg>`;
+    const u = t.url || t.pending;
+    const shot = t.thumb || (u && thumbCache[u]);
+    c.style.setProperty('--i', i);
+    c.innerHTML = `<div class="card-body">${u && shot ? `<img class="c-shot" src="${shot}" alt="" loading="lazy">`
         : t.ghost ? '<div class="c-ghost"><svg><use href="#i-ghost"/></svg></div>'
-        : t.url ? `<div class="c-empty"><img class="c-big" src="${esc(faviconFor(t.url))}" alt=""><span>${esc(hostOf(t.url))}</span></div>`
+        : u ? `<div class="c-empty"><img class="c-big" src="${esc(faviconFor(u))}" alt=""><span>${esc(hostOf(u))}</span></div>`
         : `<div class="c-ntp"><div class="wordmark">${wordmarkHtml(false)}</div></div>`}</div>
-      <div class="card-head">${icon}<span class="c-title">${esc(t.title)}</span></div>
+      <div class="card-head">${icon}<span class="c-title">${esc(t.title)}</span></div>${t.id === activeId ? '<span class="c-now">Open now</span>' : ''}
       <button class="c-x" aria-label="Close tab"><svg><use href="#i-close"/></svg></button>`;
     c.querySelector('.c-x').onclick = (e) => { e.stopPropagation(); flingCard(c, t, 1); };
     c.addEventListener('click', () => { haptic('tap'); closeSwitcher(t); });
@@ -1094,6 +1106,7 @@ function flingCard(card, t, dir) {
   card.animate([{ transform: card.style.transform || 'none', opacity: 1 }, { transform: `translateX(${dir * 125}%) rotate(${dir * 14}deg) scale(.9)`, opacity: 0 }],
     { duration: dur(260), easing: 'cubic-bezier(.3,0,.8,.4)', fill: 'forwards' }).onfinish = () => {
     const wasActive = t.id === activeId;
+    $('#swGrid').classList.add('settled');
     closeTab(t.id);
     renderSwitcher();
     // the other cards glide into the gap
@@ -1723,13 +1736,16 @@ function renderSharePanel(body) {
     : tab && tab.url && !tab.ghost ? { kind: 'tab', label: tab.title } : null;
   body.innerHTML = `${what ? `<div class="share-preview"><b>${what.kind === 'tab' ? 'This tab' : what.kind === 'file' ? 'File' : 'Text'}:</b> ${esc(String(what.label).slice(0, 140))}</div>` : ''}
     ${linkRadarHtml(shareDevices, 'android')}
-    ${transfersHtml()}
+    ${transfersHtml(linkArchiveExtra())}
     <div class="group-label">${what ? 'Send to' : 'Your devices'} ${shareStatus === 'online' ? '' : '· connecting…'}</div>
     <div id="devList"></div>
     <div class="btn-row" style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 4px">
       <button class="btn tonal" id="shFile">Send a file</button>
       ${tab && tab.url ? '<button class="btn text" id="shOther">Share to other apps</button>' : ''}</div>
-    ${shareInbox.length ? '<div class="group-label">Received</div><div id="inbox"></div>' : ''}`;
+    ${shareInbox.some((i) => linkFresh(i.at)) ? '<div class="group-label">Received</div><div id="inbox"></div>' : ''}`;
+  body.querySelectorAll('[data-arc]').forEach((b) => b.onclick = () => openInboxItem(shareInbox[b.dataset.arc]));
+  clearTimeout(linkExpT); const ms = linkNextExpiry([...shareInbox.map((i) => i.at), ...linkSent.map((t) => t.at)]);
+  if (ms) linkExpT = setTimeout(() => { if (panelKind === 'share') renderPanel(); }, ms);
   const list = $('#devList');
   if (!shareDevices.length) list.innerHTML = '<div class="share-preview">Sign in to Binkx on your laptop with the same Google account and it’ll show up here.</div>';
   shareDevices.forEach((d) => {
@@ -1752,11 +1768,18 @@ function renderSharePanel(body) {
   $('#shFile').onclick = () => $('#shareFile').click();
   const other = $('#shOther'); if (other) other.onclick = () => N.share(tab.url, tab.title);
   const inbox = $('#inbox');
-  if (inbox) shareInbox.slice(0, 8).forEach((i, n) => inbox.appendChild(row({
+  if (inbox) shareInbox.filter((i) => linkFresh(i.at)).slice(0, 8).forEach((i, n) => inbox.appendChild(row({
     icon: `<svg style="width:20px;height:20px"><use href="#i-${i.kind === 'file' ? 'download' : i.kind === 'text' ? 'copy' : 'globe'}"/></svg>`, title: i.title, sub: `${i.from || ''} · ${timeAgo(i.at)}`,
-    onOpen: () => { if (i.kind === 'tab') navigate(i.url); else if (i.kind === 'file' && i.uri) N.openDownload(i.uri); else copyText(i.text); }
+    onOpen: () => openInboxItem(i)
   }, n)));
 }
+let linkExpT = 0;
+function openInboxItem(i) { if (!i) return; if (i.kind === 'tab') navigate(i.url); else if (i.kind === 'file' && i.uri) N.openDownload(i.uri); else copyText(i.text); }
+function linkArchiveExtra() {
+  const old = shareInbox.map((i, n) => [i, n]).filter(([i]) => !linkFresh(i.at));
+  return { count: old.length, html: old.map(([i, n]) => `<button class="ls-arc" data-arc="${n}"><span class="lt-ico"><svg><use href="#i-${i.kind === 'file' ? 'download' : i.kind === 'text' ? 'copy' : 'globe'}"/></svg></span><span class="lt-text"><b>${esc(i.title || '')}</b><small>${esc(i.from || '')} · ${timeAgo(i.at)}</small></span></button>`).join('') };
+}
+window.linkArchiveExtra = linkArchiveExtra;
 
 /* =========================================================
    FIRST-RUN SETUP: welcome → sign in → features → look

@@ -985,7 +985,7 @@ public class MainActivity extends Activity {
     private void showPage(int id) {
         if (shownTab >= 0 && shownTab != id) {
             WebView old = tabs.get(shownTab);
-            if (old != null) { old.setVisibility(View.GONE); old.onPause(); }
+            if (old != null) { captureThumb(shownTab); old.setVisibility(View.GONE); old.onPause(); }
         }
         shownTab = id;
         WebView w = tabs.get(id);
@@ -1034,6 +1034,7 @@ public class MainActivity extends Activity {
         @Override public void onPageFinished(WebView view, String url) {
             if (adblock && adblockStrict) view.evaluateJavascript(AdBlock.COSMETIC_JS, null);
             send("loading", obj("id", id, "on", false, "url", url));
+            main.postDelayed(() -> { if (shownTab == id) captureThumb(id); }, 1200);
             sendNav(id, view, url);
         }
         @Override public void doUpdateVisitedHistory(WebView view, String url, boolean isReload) {
@@ -1131,14 +1132,14 @@ public class MainActivity extends Activity {
         WebView w = tabs.get(id);
         if (w == null || w.getVisibility() != View.VISIBLE || w.getWidth() == 0 || w.getHeight() == 0) return;
         try {
-            float scale = 0.35f;
+            float scale = Math.min(0.35f, 280f / w.getWidth()); // small, low-res preview
             Bitmap b = Bitmap.createBitmap(Math.max(1, (int) (w.getWidth() * scale)), Math.max(1, (int) (w.getHeight() * scale)), Bitmap.Config.ARGB_8888);
             Canvas c = new Canvas(b);
             c.scale(scale, scale);
             c.translate(-w.getScrollX(), -w.getScrollY());
             w.draw(c);
             ByteArrayOutputStream out = new ByteArrayOutputStream();
-            b.compress(Bitmap.CompressFormat.JPEG, 60, out);
+            b.compress(Bitmap.CompressFormat.JPEG, 55, out);
             b.recycle();
             send("thumb", obj("id", id, "data", "data:image/jpeg;base64," + Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)));
         } catch (Throwable ignored) { }

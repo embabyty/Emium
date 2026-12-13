@@ -2013,6 +2013,12 @@ let account = store.get('account', null);   // { sub, email, name, picture }
 let shareStatus = 'off';
 let shareDevices = [];
 const shareInbox = store.get('share-inbox', []);
+let linkExpT = 0;
+function linkArchiveExtra() {
+  const old = shareInbox.map((i, n) => [i, n]).filter(([i]) => !linkFresh(i.at));
+  return { count: old.length, html: old.map(([i, n]) => `<button class="ls-arc" data-arc="${n}"><span class="lt-ico"><svg><use href="#i-${i.kind === 'file' ? 'download' : i.kind === 'text' ? 'copy' : 'globe'}"/></svg></span><span class="lt-text"><b>${esc(i.title || '')}</b><small>${esc(i.from || '')} · ${timeAgo(i.at)}</small></span></button>`).join('') };
+}
+window.linkArchiveExtra = linkArchiveExtra;
 let acctOpen = false;
 let deviceName = 'Windows laptop';
 
@@ -2107,13 +2113,13 @@ function renderAcct() {
       <span class="ap-dev-ico"><svg><use href="#i-${d.platform === 'android' ? 'phone' : 'laptop'}"/></svg></span>
       <span class="ap-dev-text"><b>${esc(d.name)}</b><small>Seen ${timeAgo(d.seen)}</small></span><svg class="ap-send"><use href="#i-send"/></svg></button>`).join('')
     : `<div class="ap-empty">Sign in to Binkx on your phone with the same Google account and it’ll show up here.</div>`;
-  const inbox = shareInbox.slice(0, 5).map((i, n) => `<button class="ap-in" data-in="${n}"><span class="ap-in-ico"><svg><use href="#i-${i.kind === 'file' ? 'download' : i.kind === 'text' ? 'copy' : 'globe'}"/></svg></span>
+  const inbox = shareInbox.map((i, n) => [i, n]).filter(([i]) => linkFresh(i.at)).slice(0, 5).map(([i, n]) => `<button class="ap-in" data-in="${n}"><span class="ap-in-ico"><svg><use href="#i-${i.kind === 'file' ? 'download' : i.kind === 'text' ? 'copy' : 'globe'}"/></svg></span>
       <span class="ap-dev-text"><b>${esc(i.title)}</b><small>${esc(i.from || '')} · ${timeAgo(i.at)}</small></span></button>`).join('');
   pop.innerHTML = `<div class="ap-me">${account.picture ? `<img src="${esc(account.picture)}" alt="" referrerpolicy="no-referrer">` : `<span class="acct-letter big">${esc(account.name[0])}</span>`}
       <div><b>${esc(account.name)}</b><small>${esc(account.email || '')}</small></div>
       <span class="ap-status ${shareStatus}">${shareStatus === 'online' ? 'Link on' : 'Connecting…'}</span></div>
     ${linkRadarHtml(shareDevices, 'windows')}
-    ${transfersHtml()}
+    ${transfersHtml(linkArchiveExtra())}
     <div class="ap-label">Send ${canSendTab ? 'this tab' : ''} to</div>
     <div class="ap-devs">${devs}</div>
     <div class="ap-actions"><button class="btn tonal" data-a="file"><svg><use href="#i-add"/></svg>Send a file</button>
@@ -2126,8 +2132,10 @@ function renderAcct() {
       notify({ title: 'Sent', sub: `${tab.title} → ${shareDevices.find((d) => d.id === b.dataset.dev).name}`, icon: 'check' });
     } catch (e) { notify({ title: 'Couldn’t send', sub: e.message, icon: 'warn' }); }
   });
-  pop.querySelectorAll('.ap-in').forEach((b) => b.onclick = () => {
-    const i = shareInbox[b.dataset.in];
+  clearTimeout(linkExpT); const ms = linkNextExpiry([...shareInbox.map((i) => i.at), ...linkSent.map((t) => t.at)]);
+  if (ms) linkExpT = setTimeout(() => { if (pop.isConnected && pop.offsetParent) renderAcct(); }, ms);
+  pop.querySelectorAll('.ap-in, [data-arc]').forEach((b) => b.onclick = () => {
+    const i = shareInbox[b.dataset.in ?? b.dataset.arc];
     if (i.kind === 'tab') { createTab(i.url); closeAcct(); }
     else if (i.kind === 'file') api.openFile(i.path);
     else navigator.clipboard.writeText(i.text).then(() => notify({ title: 'Copied', icon: 'check' }));
