@@ -1064,3 +1064,8 @@ body.html-fullscreen #stage::after { display: none; }
 /* home page search: keep the rainbow glow running after its entrance animation */
 #ntp:not([hidden]) .ntp-search { animation: letterIn .6s var(--spring) .26s both, rainbowGlow 6s linear .9s infinite; }
 #ntp:not([hidden]) .ntp-search.ghost-search { animation: letterIn .6s var(--spring) .26s both; }
+/* home page search: glow only while you're typing in it (like the address bar) */
+.ntp-search { animation: none; }
+#ntp:not([hidden]) .ntp-search { animation: letterIn .6s var(--spring) .26s both; }
+#ntp:not([hidden]) .ntp-search:focus-within { animation: rainbowGlow 6s linear infinite; }
+#ntp:not([hidden]) .ntp-search.ghost-search:focus-within { animation: none; }
