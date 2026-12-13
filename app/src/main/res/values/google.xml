@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Paste your Google Cloud "Web application" OAuth client ID here (see GOOGLE_SETUP.md) -->
-    <string name="google_web_client_id" translatable="false"></string>
+    <string name="google_web_client_id" translatable="false">262515606175-jbv201tiv9cl3di51vj5lnmhpegdle9b.apps.googleusercontent.com</string>
 </resources>
