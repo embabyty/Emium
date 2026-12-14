@@ -4,6 +4,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 const on = (channel) => (cb) => ipcRenderer.on(channel, (_e, data) => cb(data));
 
 contextBridge.exposeInMainWorld('bloom', {
+  platform: process.platform,
   minimize: () => ipcRenderer.send('win:min'),
   maximize: () => ipcRenderer.send('win:max'),
   close: () => ipcRenderer.send('win:close'),

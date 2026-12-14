@@ -9,7 +9,8 @@ const os = require('os');
 
 const APP_DIR = __dirname; // folder this version runs from (built-in or an installed update)
 const VERSION = (() => { try { return JSON.parse(fs.readFileSync(path.join(APP_DIR, 'package.json'), 'utf8')).version; } catch { return app.getVersion(); } })();
-const ICON = path.join(APP_DIR, 'assets', process.platform === 'win32' ? 'icon.ico' : 'icon.png');
+const ICON = path.join(APP_DIR, 'assets',
+  process.platform === 'win32' ? 'icon.ico' : process.platform === 'darwin' ? 'icon.icns' : 'icon.png');
 const PARTITION = 'persist:bloom'; // kept from v1.0 so cookies/logins carry over
 const GHOST = 'ghost';             // in-memory only: nothing from ghost tabs touches the disk
 
@@ -326,6 +327,7 @@ ipcMain.handle('share:save', (_e, name, base64) => {
 });
 ipcMain.handle('device:name', () => {
   const h = os.hostname() || 'PC';
+  if (process.platform === 'darwin') return /mac/i.test(h) ? h.replace(/\.local$/i, '') : 'Mac';
   return /^(DESKTOP|LAPTOP)-[A-Z0-9]+$/i.test(h) ? 'Windows laptop' : h;
 });
 
@@ -415,7 +417,7 @@ function fileArg(argv) {
 const startFile = fileArg(process.argv);
 
 // ---- GitHub releases: update alerts + one-click silent install ----
-const GH_LATEST = 'https://api.github.com/repos/oscarowkr/Binkx-Browser/releases/latest';
+const GH_LATEST = 'https://api.github.com/repos/embabyty/Binkx-Browser-Mac/releases/latest';
 const newerThan = (a, b) => {
   const x = String(a).split('.').map((n) => parseInt(n, 10) || 0), y = String(b).split('.').map((n) => parseInt(n, 10) || 0);
   for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
@@ -435,8 +437,23 @@ async function ghLatest() {
   try {
     const j = await getJson(GH_LATEST);
     const version = String(j.tag_name || '').replace(/^v/, '').replace(/-.*$/, '');
-    const exe = (j.assets || []).find((a) => /\.exe$/i.test(a.name));
-    const info = { version, current: VERSION, newer: newerThan(version, VERSION), exe: exe && exe.browser_download_url, page: j.html_url, notes: j.body || '' };
+    const assets = j.assets || [];
+    const exe = assets.find((a) => /\.exe$/i.test(a.name));
+    // Binkx-Update.zip is a source-package update both Windows and macOS can install
+    // without an external installer. The DMG is the first-run macOS install.
+    const updateZip = assets.find((a) => /binkx[-_ ]?update\.zip$/i.test(a.name));
+    const dmg = assets.find((a) => /\.dmg$/i.test(a.name));
+    // Only offer one-click install when there is a real in-app update package.
+    // A DMG is for first-run installation, not for the silent updater.
+    const pick = process.platform === 'darwin' ? updateZip : exe;
+    const info = {
+      version, current: VERSION, newer: newerThan(version, VERSION),
+      exe: exe && exe.browser_download_url,
+      zip: updateZip && updateZip.browser_download_url,
+      dmg: dmg && dmg.browser_download_url,
+      asset: pick && pick.browser_download_url,
+      page: j.html_url, notes: j.body || ''
+    };
     log('update check: latest ' + version + ', running ' + VERSION + (info.newer ? ' → update needed' : ''));
     return info;
   } catch (e) { log('update check failed: ' + e.message); return { offline: true }; }
@@ -486,7 +503,11 @@ ipcMain.handle('gh:install', async (_e, url) => {
     const r = await net.fetch(url, { headers: { 'User-Agent': 'Binkx-Browse' } });
     if (!r.ok) throw new Error('HTTP ' + r.status);
     const total = Number(r.headers.get('content-length')) || 0;
-    const file = path.join(os.tmpdir(), 'Binkx-Setup-' + Date.now() + '.exe');
+    // Windows uses the NSIS installer; macOS uses the same in-app zip updater
+    // the Settings page uses, so no admin rights or extra installer are needed.
+    const isZip = /\.zip($|\?)/i.test(String(url)) || process.platform === 'darwin';
+    const ext = isZip ? 'zip' : 'exe';
+    const file = path.join(os.tmpdir(), `Binkx-${ext}-${Date.now()}.${ext}`);
     const out = fs.createWriteStream(file);
     const reader = r.body.getReader();
     let done = 0, last = -1;
@@ -500,17 +521,24 @@ ipcMain.handle('gh:install', async (_e, url) => {
     }
     await new Promise((res) => out.end(res));
     send('gh:state', { state: 'installing' });
-    // silent install over the top (keeps the install folder + all data), then reopen Binkx.
-    // The installer itself shows a small "Updating Binkx…" window while it works (build/installer.nsh).
-    require('child_process').spawn(file, ['/S', '--force-run'], { detached: true, stdio: 'ignore' }).unref();
-    setTimeout(() => app.quit(), 600);
+    if (isZip) {
+      const result = updater.installUpdate(file, app.getPath('userData'), VERSION);
+      if (!result.ok) throw new Error(result.reason || 'Update failed');
+      fs.rmSync(file, { force: true });
+      setTimeout(() => { app.relaunch(); app.exit(0); }, 400);
+    } else {
+      // Silent NSIS install over the top (keeps the install folder + all data).
+      // The installer shows a small "Updating Binkx…" window (build/installer.nsh).
+      require('child_process').spawn(file, ['/S', '--force-run'], { detached: true, stdio: 'ignore' }).unref();
+      setTimeout(() => app.quit(), 600);
+    }
     return true;
   } catch (e) {
     send('gh:state', { state: 'failed', error: e.message });
     return false;
   }
 });
-// while Binkx is open: check every 4h and pop a Windows notification once per version
+// while Binkx is open: check every 4h and pop a desktop notification once per version
 let ghNotified = '';
 setInterval(async () => {
   const i = await ghLatest();
@@ -550,7 +578,26 @@ if (!app.requestSingleInstanceLock()) {
     .replace(/ binkx-browse\/\S+/i, '')
     .replace(/ Binkx Browse\/\S+/i, '');
   app.whenReady().then(() => {
-    Menu.setApplicationMenu(null);
+    if (process.platform === 'darwin') {
+      // macOS keeps the app in the Dock when all windows close, so give it a
+      // real app menu (Cmd+Q, hide, About) instead of no menu at all.
+      Menu.setApplicationMenu(Menu.buildFromTemplate([
+        { label: app.name || 'Binkx Browse', submenu: [
+          { role: 'about' }, { type: 'separator' },
+          { role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' }, { type: 'separator' },
+          { role: 'quit' }
+        ] },
+        { label: 'Edit', submenu: [
+          { role: 'undo' }, { role: 'redo' }, { type: 'separator' },
+          { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' }
+        ] },
+        { label: 'View', submenu: [
+          { label: 'Toggle Developer Tools', accelerator: 'Alt+Cmd+I', click: () => { if (win) win.webContents.openDevTools({ mode: 'detach' }); } }
+        ] }
+      ]));
+    } else {
+      Menu.setApplicationMenu(null);
+    }
     updater.cleanOldUpdates(app.getPath('userData'));
     wireSession(PARTITION);
     wireSession(GHOST);

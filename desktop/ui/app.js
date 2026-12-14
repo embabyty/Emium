@@ -6,6 +6,7 @@
 const $ = (s, el = document) => el.querySelector(s);
 const api = window.bloom || {
   // fallback so the UI can be previewed in a normal browser
+  platform: navigator.platform.includes('Mac') ? 'darwin' : 'win32',
   minimize() {}, maximize() {}, close() {}, fullscreen() {}, devtools() {},
   openFile() {}, showInFolder() {}, clearData: async () => true, systemDark: async () => false,
   suggest: async () => [], appInfo: async () => ({ version: '1.1.0', isUpdate: false, blocked: 0 }), setPrefs() {}, relaunch() {},
@@ -14,6 +15,13 @@ const api = window.bloom || {
   onDownload() {}, onThemeChanged() {}
 };
 const IS_ELECTRON = !!window.bloom;
+const IS_MAC = api.platform === 'darwin';
+const MOD = IS_MAC ? '⌘' : 'Ctrl';
+const kbd = (s) => String(s).replace(/Ctrl/g, MOD);
+if (IS_MAC) {
+  document.body.classList.add('mac');
+  document.querySelectorAll('[title]').forEach((el) => { el.title = kbd(el.title); });
+}
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const store = {
@@ -437,7 +445,7 @@ function buildTabEl(tab, idx) {
   el.className = 'tab';
   el.draggable = true;
   el.innerHTML = `<div class="tab-icon"></div><div class="tab-title"></div>
-    <button class="tab-close" title="Close tab (Ctrl+W)"><svg><use href="#i-close"/></svg></button>`;
+    <button class="tab-close" title="Close tab (${MOD}+W)"><svg><use href="#i-close"/></svg></button>`;
   el.addEventListener('mousedown', (e) => {
     if (e.button === 1) { e.preventDefault(); closeTab(tab.id); }
     else if (e.button === 0 && !e.target.closest('.tab-close')) activate(tab.id);
@@ -864,7 +872,7 @@ function updateChrome() {
   $('#fwdBtn').disabled = !(ready && guest(tab, (w) => w.canGoForward(), false));
   $('#reloadBtn').disabled = ntp;
   $('#reloadBtn').classList.toggle('loading', !!tab.loading); // reload ⇄ stop morph (same element, so the spin can finish)
-  $('#reloadBtn').title = tab.loading ? 'Stop' : 'Reload (Ctrl+R)';
+  $('#reloadBtn').title = tab.loading ? 'Stop' : `Reload (${MOD}+R)`;
   const lb = $('#loadbar'), wasOn = lb.classList.contains('on');
   lb.classList.toggle('on', !!tab.loading);
   if (wasOn && !tab.loading) { lb.classList.add('done'); clearTimeout(lb._t); lb._t = setTimeout(() => lb.classList.remove('done'), 650); }
@@ -1091,7 +1099,7 @@ function renderBookmarkBar() {
   bar.appendChild(list);
   const all = document.createElement('button');
   all.className = 'bm-all';
-  all.title = 'All bookmarks (Ctrl+B)';
+  all.title = `All bookmarks (${MOD}+B)`;
   all.innerHTML = '<svg><use href="#i-bookmarks"/></svg><span>All</span>';
   all.onclick = () => openTray('bookmarks');
   bar.appendChild(all);
@@ -1712,20 +1720,20 @@ function openMenu() {
   closeTray();
   const tab = activeTab();
   const items = [
-    ['newtab', 'New tab', 'Ctrl+T', () => createTab()],
-    ['ghost', 'New ghost tab', 'Ctrl+Shift+N', () => createTab(null, { ghost: true })],
+    ['newtab', 'New tab', kbd('Ctrl+T'), () => createTab()],
+    ['ghost', 'New ghost tab', kbd('Ctrl+Shift+N'), () => createTab(null, { ghost: true })],
     ['home', 'Home', '', () => goHome()],
-    ['undo', 'Reopen closed tab', 'Ctrl+Shift+T', reopenClosed],
+    ['undo', 'Reopen closed tab', kbd('Ctrl+Shift+T'), reopenClosed],
     'sep',
-    ['history', 'History', 'Ctrl+H', () => openTray('history')],
-    ['download', 'Downloads', 'Ctrl+J', openDownloads],
-    ['bookmarks', 'Bookmarks', 'Ctrl+B', () => openTray('bookmarks')],
+    ['history', 'History', kbd('Ctrl+H'), () => openTray('history')],
+    ['download', 'Downloads', kbd('Ctrl+J'), openDownloads],
+    ['bookmarks', 'Bookmarks', kbd('Ctrl+B'), () => openTray('bookmarks')],
     'sep',
     'zoom',
-    ['search', 'Find in page', 'Ctrl+F', openFind],
+    ['search', 'Find in page', kbd('Ctrl+F'), openFind],
     ['fullscreen', 'Full screen', 'F11', () => api.fullscreen()],
     'sep',
-    ['settings', 'Settings', 'Ctrl+,', () => openTray('settings')]
+    ['settings', 'Settings', kbd('Ctrl+,'), () => openTray('settings')]
   ];
   m.innerHTML = '';
   items.forEach((it) => {
@@ -2038,7 +2046,7 @@ async function startShare() {
     deviceName = (api.deviceName && await api.deviceName()) || deviceName;
     let devId = store.get('device-id', null);
     if (!devId) { devId = crypto.randomUUID(); store.set('device-id', devId); }
-    await BinkxShare.start(account, { id: devId, name: deviceName, platform: 'windows' }, {
+    await BinkxShare.start(account, { id: devId, name: deviceName, platform: IS_MAC ? 'mac' : 'windows' }, {
       onStatus: (s) => { shareStatus = s; paintAcctBtn(); if (acctOpen) renderAcct(); },
       onDevices: (d) => { shareDevices = d; if (acctOpen) renderAcct(); },
       onTransfer: (t) => linkTransfer(t, notify),
@@ -2119,7 +2127,7 @@ function renderAcct() {
   pop.innerHTML = `<div class="ap-me">${account.picture ? `<img src="${esc(account.picture)}" alt="" referrerpolicy="no-referrer">` : `<span class="acct-letter big">${esc(account.name[0])}</span>`}
       <div><b>${esc(account.name)}</b><small>${esc(account.email || '')}</small></div>
       <span class="ap-status ${shareStatus}">${shareStatus === 'online' ? 'Link on' : 'Connecting…'}</span></div>
-    ${linkRadarHtml(shareDevices, 'windows')}
+    ${linkRadarHtml(shareDevices, IS_MAC ? 'mac' : 'windows')}
     ${transfersHtml(linkArchiveExtra())}
     <div class="ap-label">Send ${canSendTab ? 'this tab' : ''} to</div>
     <div class="ap-devs">${devs}</div>
@@ -2202,7 +2210,7 @@ function showOnboarding() {
         ${account ? '' : '<button class="ob-google"><b>G</b>Sign in with Google</button>'}`, next: account ? 'Next' : 'Skip for now' }),
     () => ({ html: `<h2>Meet Binkx</h2><div class="ob-feats">
         ${feat(0, 'newtab', 'Rainbow tabs', 'Every tab gets its own colour and Binkx repaints to match.')}
-        ${feat(5, 'ghost', 'Ghost mode', 'Private tabs that vanish without a trace. Ctrl+Shift+N.')}
+        ${feat(5, 'ghost', 'Ghost mode', `Private tabs that vanish without a trace. ${MOD}+Shift+N.`)}
         ${feat(3, 'send', 'Binkx Link', 'Send tabs, text and files to your other devices, encrypted.')}
         ${feat(7, 'spark', 'Claude, one tap away', 'The Claude button sits right in your toolbar.')}
       </div>`, next: 'Next' }),
@@ -2280,8 +2288,8 @@ function showOnboarding() {
 })();
 BinkxUpdate.init({
   wordmark: () => { const l = document.querySelector('.wm-letter'); return l ? l.parentElement.innerHTML : 'Binkx'; },
-  install: (i) => { if (i.exe) api.ghInstall(i.exe); else api.openExternal ? api.openExternal(i.page) : createTab(i.page); },
-  manual: (i) => createTab(i.page || 'https://github.com/oscarowkr/Binkx-Browser/releases/latest'),
+  install: (i) => { const u = i.asset || i.exe; if (u) api.ghInstall(u); else api.openExternal ? api.openExternal(i.page) : createTab(i.page); },
+  manual: (i) => createTab(i.page || 'https://github.com/embabyty/Binkx-Browser-Mac/releases/latest'),
   installingText: 'Installing — Binkx will reopen in a sec…',
   hint: 'Binkx closes for a few seconds, then reopens right where you left off.'
 });
@@ -2294,7 +2302,7 @@ new MutationObserver(() => microTag($('#trayBody'))).observe($('#trayBody'), { c
 // holiday logos follow the new tab page around
 { const _rn = renderNtp; renderNtp = function (...a) { const v = _rn.apply(this, a); applyHoliday(); return v; }; }
 // new Pixel-style notifications, bottom-left with a close button
-BinkxToast.init({ platform: 'windows' });
+BinkxToast.init({ platform: IS_MAC ? 'mac' : 'windows' });
 notify = (o) => BinkxToast.show(o);
 toast = (msg, actionLabel, action) => BinkxToast.show({ title: msg, action: actionLabel || '', onAction: action, icon: 'info' });
 $('#omnibox').appendChild($('#loadbar')); // loading wave lives inside the address bar now (like Android)

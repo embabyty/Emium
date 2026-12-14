@@ -1897,7 +1897,7 @@ let pausedAt = 0, updateForce = false;
 BinkxUpdate.init({
   wordmark: () => wordmarkHtml(true),
   install: (i) => N.installUpdate(i.apk),
-  manual: (i) => createTab('https://github.com/oscarowkr/Binkx-Browser/releases/latest'),
+  manual: (i) => createTab('https://github.com/embabyty/Binkx-Browser-Mac/releases/latest'),
   installingText: 'Opening the installer…'
 });
 let lastUpdateCheck = 0;

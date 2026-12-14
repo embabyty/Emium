@@ -1,4 +1,4 @@
-# Builds Binkx for Android + Windows on every push to main and publishes both on one Release.
+# Builds Binkx for Android, Windows and macOS (26/27) on every push to main and publishes them on one Release.
 # The version comes from the VERSION file. Bump it to ship an update (apps then ask everyone to update).
 name: Build Binkx
 on:
@@ -51,13 +51,45 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: exe, path: Binkx-Setup.exe }
 
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Google font
+        run: python3 tools/fetch_font.py desktop/ui/fonts
+      # Add APPLE_ID / APPLE_APP_SPECIFIC_PASSWORD / APPLE_TEAM_ID (or the API key
+      # vars) and CSC_LINK / CSC_KEY_PASSWORD secrets to sign + notarise the DMG.
+      - name: Build universal macOS app (Electron 45 — macOS 26/27)
+        working-directory: desktop
+        run: |
+          npm version "$(cat ../VERSION)" --no-git-tag-version --allow-same-version
+          npm install --no-audit --no-fund
+          npx electron-builder --config mac-builder.config.js --mac --universal --publish never
+          cp dist/Binkx-*-mac-universal.dmg ../Binkx-Mac.dmg
+          cp dist/Binkx-*-mac-universal.zip ../Binkx-Mac.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac
+          path: |
+            Binkx-Mac.dmg
+            Binkx-Mac.zip
+
   release:
-    needs: [android, windows]
+    needs: [android, windows, macos]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { merge-multiple: true }
+      # The in-app updater reads this source zip. Windows installs it from the
+      # NSIS .exe; macOS installs it with its built-in zip updater (no admin).
+      - name: Build cross-platform update zip
+        run: |
+          cd desktop
+          npm version "$(cat ../VERSION)" --no-git-tag-version --allow-same-version
+          zip -r ../Binkx-Update.zip loader.js main.js updater.js preload.js package.json ui assets build
       - id: v
         run: |
           echo "v=$(cat VERSION)" >> $GITHUB_OUTPUT
@@ -70,4 +102,7 @@ jobs:
           files: |
             Binkx.apk
             Binkx-Setup.exe
+            Binkx-Mac.dmg
+            Binkx-Mac.zip
+            Binkx-Update.zip
           make_latest: true

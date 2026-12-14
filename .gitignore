@@ -9,3 +9,9 @@ app/*.jks
 desktop/node_modules/
 desktop/dist/
 !desktop/build/
+
+# macOS / generated release artifacts
+.DS_Store
+Binkx-Update.zip
+Binkx-Mac.dmg
+Binkx-Mac.zip

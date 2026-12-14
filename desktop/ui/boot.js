@@ -23,7 +23,8 @@
   });
   window.addEventListener('load', function () {
     setTimeout(function () {
-      if (!window.__binkxStarted) show('The browser UI never finished starting. Press Ctrl+Shift+J and screenshot the Console tab.');
+      var mod = /Mac/i.test(navigator.platform) ? '⌘' : 'Ctrl';
+      if (!window.__binkxStarted) show('The browser UI never finished starting. Press ' + mod + '+Shift+J and screenshot the Console tab.');
     }, 3000);
   });
 })();

@@ -1,18 +1,19 @@
 {
   "name": "binkx-browse",
   "productName": "Binkx Browse",
-  "version": "1.3.0",
-  "description": "Binkx Browse \u2014 a colourful, expressive web browser",
+  "version": "1.11.2",
+  "description": "Binkx Browse — a colourful, expressive web browser",
   "main": "loader.js",
   "author": "OWKR",
   "license": "MIT",
   "scripts": {
     "start": "electron .",
-    "dist": "electron-builder --win nsis"
+    "dist": "electron-builder --win nsis",
+    "dist:mac": "electron-builder --config mac-builder.config.js --mac --universal"
   },
   "devDependencies": {
-    "electron": "latest",
-    "electron-builder": "^25.1.8"
+    "electron": "^45.0.0",
+    "electron-builder": "^26.18.0"
   },
   "build": {
     "appId": "com.oscar.binkxbrowse",
@@ -56,7 +57,7 @@
       "buildResources": "build",
       "output": "dist"
     },
-    "copyright": "\u00a9 OWKR",
+    "copyright": "© OWKR",
     "fileAssociations": [
       {
         "ext": [

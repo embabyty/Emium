@@ -135,6 +135,20 @@ svg { width: 20px; height: 20px; fill: currentColor; flex-shrink: 0; }
 .win-controls button:hover { background: var(--surface-container-highest); }
 .win-controls .close:hover { background: #e5393b; color: #fff; }
 
+/* macOS: traffic-light controls on the left, like every other Mac app */
+.mac .win-controls { order: -1; gap: 8px; padding: 0 14px 0 10px; align-self: center; margin-bottom: 7px; }
+.mac .win-controls button {
+  width: 12px; height: 12px; border-radius: 50%; padding: 0;
+  background: #ff5f57; color: transparent;
+}
+.mac .win-controls button svg { display: none; }
+.mac .win-controls #minBtn { background: #febc2e; }
+.mac .win-controls #maxBtn { background: #28c840; }
+.mac .win-controls #closeBtn { background: #ff5f57; }
+.mac .win-controls button:hover { filter: brightness(.88); }
+.mac .drag-space { order: 10; }
+.mac #titlebar { padding-left: 0; }
+
 /* ---------------- TOOLBAR ---------------- */
 #toolbar {
   height: 54px;
