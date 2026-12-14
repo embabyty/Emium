@@ -70,4 +70,5 @@ jobs:
           files: |
             Binkx.apk
             Binkx-Setup.exe
-          make_latest: true
+          prerelease: true
+          make_latest: false

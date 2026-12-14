@@ -34,15 +34,18 @@ public final class Updates {
     static final String RELEASES = "https://github.com/oscarowkr/Binkx-Browser/releases/latest";
 
     /** {version, apk, notes} of the newest release, or null if offline / none. Blocking: call off the main thread. */
+    static volatile boolean tester; // tester mode: also offered test builds before they go public
+    static void loadTester(Context ctx) { tester = ctx.getSharedPreferences("binkx", Context.MODE_PRIVATE).getBoolean("tester", false); }
     static JSONObject latest() {
         try {
-            HttpURLConnection c = (HttpURLConnection) new URL(LATEST).openConnection();
+            HttpURLConnection c = (HttpURLConnection) new URL(tester ? LATEST.replace("/latest", "?per_page=1") : LATEST).openConnection();
             c.setConnectTimeout(8000); c.setReadTimeout(8000);
             c.setRequestProperty("Accept", "application/vnd.github+json");
             if (c.getResponseCode() != 200) return null;
             ByteArrayOutputStream b = new ByteArrayOutputStream();
             try (InputStream in = c.getInputStream()) { byte[] buf = new byte[8192]; int n; while ((n = in.read(buf)) > 0) b.write(buf, 0, n); }
-            JSONObject r = new JSONObject(b.toString("UTF-8"));
+            String raw = b.toString("UTF-8").trim();
+            JSONObject r = raw.startsWith("[") ? new JSONArray(raw).getJSONObject(0) : new JSONObject(raw); // testers get the newest build, test or public
             String tag = r.optString("tag_name", "").replaceFirst("^v", "").replaceFirst("-.*$", "");
             String apk = null;
             JSONArray as = r.optJSONArray("assets");
@@ -98,6 +101,7 @@ public final class Updates {
         public Check(@NonNull Context c, @NonNull WorkerParameters p) { super(c, p); }
         @NonNull @Override public Result doWork() {
             Context ctx = getApplicationContext();
+            loadTester(ctx);
             JSONObject l = latest();
             if (l == null) return Result.success();
             String v = l.optString("version");

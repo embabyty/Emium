@@ -267,6 +267,20 @@ function legalCard(body, extra = '') {
     <p>Binkx Link messages are encrypted on your device before they’re sent. Binkx doesn’t sell or share your browsing.</p>
     <div class="btn-row"><button class="btn tonal pp-open">${t('Read the Privacy Policy')}</button></div>`;
   c.querySelector('.pp-open').onclick = showPrivacy;
+  // secret tester switch: tap the version line 7 times to get test builds before they go public
+  const ver = c.querySelector('p b'); let taps = 0, tapT = 0;
+  const tester = window.binkxTester;
+  if (tester) tester.get().then((on) => { if (on) ver.insertAdjacentHTML('afterend', ' <span class="tester-chip">🧪 Tester</span>'); });
+  ver.style.cursor = 'pointer';
+  ver.onclick = async () => {
+    clearTimeout(tapT); tapT = setTimeout(() => { taps = 0; }, 1500);
+    if (++taps < 7 || !tester) return;
+    taps = 0;
+    const on = !(await tester.get()); await tester.set(on);
+    const chip = c.querySelector('.tester-chip'); if (chip) chip.remove();
+    if (on) ver.insertAdjacentHTML('afterend', ' <span class="tester-chip">🧪 Tester</span>');
+    (window.notify || console.log)({ title: on ? 'Tester mode on 🧪' : 'Tester mode off', sub: on ? 'You’ll get new builds to test before everyone else' : 'You’ll only get public updates', icon: 'check' });
+  };
   body.appendChild(c);
 }
 

@@ -1,0 +1,23 @@
+name: Go public
+# Run this after testing a build: it turns the newest test build into the public release
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to make public (leave blank for the newest test build)"
+        required: false
+permissions:
+  contents: write
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          V="${{ inputs.version }}"
+          if [ -z "$V" ]; then V=$(gh release list --limit 20 --json tagName,isPrerelease -q '[.[]|select(.isPrerelease)][0].tagName'); else V="v${V#v}"; fi
+          if [ -z "$V" ]; then echo "No test build waiting"; exit 1; fi
+          gh release edit "$V" --prerelease=false --latest
+          echo "$V is now public 🎉"

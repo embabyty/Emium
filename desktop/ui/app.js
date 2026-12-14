@@ -2307,3 +2307,5 @@ $('#omnibox').appendChild($('#loadbar')); // loading wave lives inside the addre
     delete settings.googleClientId; delete settings.googleClientSecret; saveSettings();
   } catch (e) {}
 })();
+
+window.binkxTester = { get: () => api.ghTester ? api.ghTester(null) : Promise.resolve(false), set: async (on) => { await api.ghTester(on); if (api.ghCheck) api.ghCheck(); } };
