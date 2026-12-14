@@ -433,9 +433,13 @@ function getJson(url) {
       }).on('error', rej);
     }));
 }
+const testerFile = () => path.join(app.getPath('userData'), 'tester');
+const isTester = () => { try { return fs.existsSync(testerFile()); } catch (e) { return false; } };
+ipcMain.handle('gh:tester', (_e, on) => { try { if (on === true) fs.writeFileSync(testerFile(), '1'); else if (on === false) fs.rmSync(testerFile(), { force: true }); } catch (e) {} ghLastCheck = 0; return isTester(); });
 async function ghLatest() {
   try {
-    const j = await getJson(GH_LATEST);
+    // testers also get test builds (newest release of any kind); everyone else only gets public ones
+    const j = isTester() ? (await getJson(GH_LATEST.replace('/latest', '?per_page=1')))[0] : await getJson(GH_LATEST);
     const version = String(j.tag_name || '').replace(/^v/, '').replace(/-.*$/, '');
     const assets = j.assets || [];
     const exe = assets.find((a) => /\.exe$/i.test(a.name));

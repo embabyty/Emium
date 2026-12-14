@@ -312,3 +312,4 @@
 .dev-rm:active{transform:scale(.85)}
 .dev-rm svg{width:15px;height:15px;fill:currentColor}
 :is(.dev-btn.idle,.ap-dev[data-idle]) .send,:is(.dev-btn.idle,.ap-dev[data-idle]) .ap-send{opacity:.35}
+.tester-chip{display:inline-block;padding:2px 8px;border-radius:10px;background:var(--tertiary-container,#ffd8e4);color:var(--on-surface);font-size:11.5px;font-weight:700;margin-left:4px}

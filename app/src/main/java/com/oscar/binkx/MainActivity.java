@@ -555,7 +555,10 @@ public class MainActivity extends Activity {
             });
         }
         /** -> event "update" {current, version, apk, notes, newer} (or {offline:true}) */
+        @JavascriptInterface public void setTester(boolean on) { getSharedPreferences("binkx", MODE_PRIVATE).edit().putBoolean("tester", on).apply(); Updates.tester = on; }
+        @JavascriptInterface public boolean isTester() { return getSharedPreferences("binkx", MODE_PRIVATE).getBoolean("tester", false); }
         @JavascriptInterface public void checkUpdate() {
+            Updates.loadTester(MainActivity.this);
             new Thread(() -> {
                 JSONObject l = Updates.latest();
                 String cur = Updates.current(MainActivity.this);

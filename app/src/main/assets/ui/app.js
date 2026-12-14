@@ -1948,3 +1948,5 @@ new MutationObserver(() => microTag($('#panelBody'))).observe($('#panelBody'), {
 // new Pixel-style notifications at the top of the screen (touches there reach Binkx while one is showing)
 BinkxToast.init({ platform: 'android', haptic, onLayout: (px) => { if (N.setTopTouch) N.setTopTouch(Math.ceil(px)); } });
 notify = (o) => BinkxToast.show(o);
+
+window.binkxTester = { get: async () => !!(N.isTester && N.isTester()), set: async (on) => { if (N.setTester) N.setTester(on); setTimeout(() => checkUpdate(true), 600); } };

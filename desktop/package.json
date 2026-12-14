@@ -1,7 +1,7 @@
 {
   "name": "binkx-browse",
   "productName": "Binkx Browse",
-  "version": "1.11.2",
+  "version": "1.11.3",
   "description": "Binkx Browse — a colourful, expressive web browser",
   "main": "loader.js",
   "author": "OWKR",
